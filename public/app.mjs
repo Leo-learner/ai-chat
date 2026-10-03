@@ -97,7 +97,7 @@ const {
   scrollToBottom,
   sendMessage,
   setWebSearchEnabled,
-  syncScrollToBottomButton,
+  trackMessagesScroll,
   updateSendButton,
 } = chatController;
 
@@ -256,7 +256,7 @@ function initEvents() {
     closeMobileMessageActionSheet({ returnFocus: false });
     await runMessageAction(button.dataset.action, button.dataset.messageId, button);
   });
-  dom.messagesContainer.addEventListener('scroll', syncScrollToBottomButton, { passive: true });
+  dom.messagesContainer.addEventListener('scroll', trackMessagesScroll, { passive: true });
   document.addEventListener('click', event => {
     if (!event.target.closest('.message-action-menu')) closeMessageActionMenus();
   });

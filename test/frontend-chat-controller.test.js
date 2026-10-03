@@ -11,11 +11,17 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function sse(events, { signal, stayOpen = false } = {}) {
+function sse(events, { signal, stayOpen = false, hold = null, gates = null } = {}) {
   const encoder = new TextEncoder();
   return new Response(new ReadableStream({
-    start(controller) {
-      for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    async start(controller) {
+      for (const [index, event] of events.entries()) {
+        // A gated event waits for its promise, so a test can act between parts.
+        if (gates?.[index]) await gates[index];
+        // A held reply streams its text but waits for the promise to settle before it ends.
+        if (hold && event.type === 'done') await hold;
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      }
       if (!stayOpen) {
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         controller.close();
@@ -70,6 +76,10 @@ test('frontend controllers send, stop, and regenerate through the real app entry
   let slowNetwork = null;
   // Set to true to refuse every signed-in request, like an expired token.
   let tokenExpired = false;
+  // Set to a promise to hold each reply's ending until it settles, like a long answer.
+  let slowReply = null;
+  // Gates for the two-part reply: [before the first part, before the second, before done].
+  let partGates = null;
   global.fetch = async (url, options = {}) => {
     if (slowNetwork) await slowNetwork;
     if (tokenExpired && options.headers?.Authorization) return json({ error: '登录已过期' }, 401);
@@ -109,6 +119,16 @@ test('frontend controllers send, stop, and regenerate through the real app entry
         messages.push(user);
         return sse([{ type: 'content', content: '第一段' }], { signal: options.signal, stayOpen: true });
       }
+      if (body.content === '分段回答') {
+        const user = { id: `u${nextId++}`, chat_id: 'c1', role: 'user', content: body.content };
+        const assistant = { id: `a${nextId++}`, chat_id: 'c1', role: 'assistant', content: '前半段后半段' };
+        messages.push(user, assistant);
+        return sse([
+          { type: 'content', content: '前半段' },
+          { type: 'content', content: '后半段' },
+          { type: 'done', messageId: assistant.id, userMessageId: user.id },
+        ], { signal: options.signal, gates: partGates });
+      }
       if (body.regenerateFromMessageId) {
         const sourceIndex = messages.findIndex(message => message.id === body.regenerateFromMessageId);
         messages.splice(sourceIndex + 1);
@@ -117,7 +137,7 @@ test('frontend controllers send, stop, and regenerate through the real app entry
         return sse([
           { type: 'content', content: assistant.content },
           { type: 'done', messageId: assistant.id },
-        ], { signal: options.signal });
+        ], { signal: options.signal, hold: slowReply });
       }
       const user = { id: `u${nextId++}`, chat_id: 'c1', role: 'user', content: body.content };
       const answer = body.content === '重答测试' ? '原答案' : '本地回答成功';
@@ -126,7 +146,7 @@ test('frontend controllers send, stop, and regenerate through the real app entry
       return sse([
         { type: 'content', content: answer },
         { type: 'done', messageId: assistant.id, userMessageId: user.id },
-      ], { signal: options.signal });
+      ], { signal: options.signal, hold: slowReply });
     }
     return json({ error: `Unhandled ${options.method || 'GET'} ${pathname}` }, 404);
   };
@@ -159,6 +179,228 @@ test('frontend controllers send, stop, and regenerate through the real app entry
     original.querySelector('[data-action="regenerate"]').click();
     await waitFor(() => document.body.textContent.includes('新答案'), 'regenerated answer did not render');
     assert.equal(document.body.textContent.includes('原答案'), false);
+
+    await t.test('a finished reply leaves a reader who scrolled up in place', async () => {
+      // Let the regenerate flow's trailing re-render and scroll settle first.
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const list = document.getElementById('messagesContainer');
+      const button = document.getElementById('scrollToBottomBtn');
+      // jsdom has no layout, so give the list a long conversation's geometry,
+      // keeping scrollTop within it the way a browser does.
+      let listScrollTop = 0;
+      Object.defineProperties(list, {
+        scrollHeight: { value: 2249, configurable: true },
+        clientHeight: { value: 666, configurable: true },
+        scrollTop: {
+          get: () => listScrollTop,
+          set: top => { listScrollTop = Math.max(0, Math.min(top, list.scrollHeight - list.clientHeight)); },
+          configurable: true,
+        },
+      });
+      const scrollListTo = top => {
+        list.scrollTop = top;
+        list.dispatchEvent(new window.Event('scroll'));
+      };
+      const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+      const streamed = text => list.querySelector('.streaming-cursor')?.textContent.includes(text);
+      // Holds the next reply open after its text arrives; call the result to end it.
+      const holdReply = () => {
+        let release;
+        slowReply = new Promise(resolve => { release = resolve; });
+        return () => { slowReply = null; release(); };
+      };
+
+      // Scroll up to read while the reply streams, then let it end.
+      let endReply = holdReply();
+      input.value = '边读边答';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      send.click();
+      await waitFor(() => streamed('本地回答成功'), 'held reply did not stream');
+      await settle();
+      scrollListTo(600);
+      endReply();
+      await waitFor(() => !list.querySelector('.streaming-cursor'), 'held reply did not end');
+      await settle();
+      assert.equal(list.scrollTop, 600, 'finished reply pulled the reader to the bottom');
+      assert.equal(button.classList.contains('hidden'), false, 'back-to-latest button gone while scrolled up');
+
+      // Regenerating redraws the whole list when it ends; the reader stays put too.
+      const answer = [...list.querySelectorAll('.message-role-assistant')].at(-1);
+      endReply = holdReply();
+      answer.querySelector('[data-message-menu-toggle]').click();
+      answer.querySelector('[data-action="regenerate"]').click();
+      await waitFor(() => streamed('新答案'), 'held regenerate did not stream');
+      scrollListTo(500);
+      endReply();
+      await waitFor(() => !list.querySelector('.streaming-cursor'), 'held regenerate did not end');
+      await settle();
+      assert.equal(list.scrollTop, 500, 'regenerated reply pulled the reader to the bottom');
+
+      // A reader who goes back with the button follows the reply again, and is
+      // taken to its end even after it outgrew the last scroll by 400px.
+      endReply = holdReply();
+      input.value = '跟到最后';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      send.click();
+      await waitFor(() => streamed('本地回答成功'), 'followed reply did not stream');
+      await settle();
+      scrollListTo(600);
+      button.click();
+      await settle();
+      Object.defineProperty(list, 'scrollHeight', { value: 2649, configurable: true });
+      endReply();
+      await waitFor(() => !list.querySelector('.streaming-cursor'), 'followed reply did not end');
+      await settle();
+      assert.equal(list.scrollTop, list.scrollHeight - list.clientHeight, 'finished reply left the follower behind');
+      assert.equal(button.classList.contains('hidden'), true, 'back-to-latest button shown at the latest message');
+      delete list.scrollTop;
+    });
+
+    await t.test('the stream follows, leaves a reader alone, and resumes, part by part', async () => {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const list = document.getElementById('messagesContainer');
+      const nextFrame = global.requestAnimationFrame;
+      let listScrollTop = 0;
+      let height = 2249;
+      Object.defineProperties(list, {
+        scrollHeight: { get: () => height, configurable: true },
+        clientHeight: { value: 666, configurable: true },
+        scrollTop: {
+          get: () => listScrollTop,
+          set: top => { listScrollTop = Math.max(0, Math.min(top, height - 666)); },
+          configurable: true,
+        },
+      });
+      // A browser's smooth scroll starts where it is and moves over later frames.
+      list.scrollTo = ({ top, behavior }) => { if (behavior !== 'smooth') list.scrollTop = top; };
+      const scrollListTo = top => { list.scrollTop = top; list.dispatchEvent(new window.Event('scroll')); };
+      const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+      const streamed = text => list.querySelector('.streaming-cursor')?.textContent.includes(text);
+      // Every gate is also released on the way out, so a failure here can't hang the steps after it.
+      const releases = [];
+      const gate = () => {
+        let open;
+        const promise = new Promise(resolve => { open = resolve; });
+        releases.push(open);
+        return { promise, open };
+      };
+      // Sends a two-part reply. `steps` opens the part gates; `whileReloading` runs after
+      // the reply ends, while the chat list it reloads is held back.
+      const runReply = async (steps, whileReloading) => {
+        const gates = [gate(), gate(), gate()];
+        partGates = gates.map(g => g.promise);
+        input.value = '分段回答';
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+        send.click();
+        await settle();
+        await steps(gates);
+        const reload = gate();
+        if (whileReloading) slowNetwork = reload.promise;
+        gates[2].open();
+        await waitFor(() => !list.querySelector('.streaming-cursor'), 'two-part reply did not end');
+        if (whileReloading) whileReloading();
+        slowNetwork = null;
+        reload.open();
+        await settle();
+        partGates = null;
+      };
+
+      try {
+        // 1. Sent from far up: the smooth scroll is still on its way down when text arrives.
+        scrollListTo(0);
+        await runReply(async gates => {
+          scrollListTo(300);
+          scrollListTo(700);
+          gates[0].open();
+          await waitFor(() => streamed('前半段'), 'first part missing');
+          await settle();
+          assert.equal(list.scrollTop, height - 666, 'stream stopped following during the send-time smooth scroll');
+          // 2. The reader scrolls up; the next part must leave them there.
+          scrollListTo(600);
+          height = 2449;
+          gates[1].open();
+          await waitFor(() => streamed('后半段'), 'second part missing');
+          await settle();
+          assert.equal(list.scrollTop, 600, 'a streamed part pulled the reader down');
+        });
+
+        // 3. A reader who scrolls back to the end by hand is followed again.
+        height = 2249;
+        await runReply(async gates => {
+          gates[0].open();
+          await waitFor(() => streamed('前半段'), 'first part missing');
+          await settle();
+          scrollListTo(600);
+          scrollListTo(height - 666 - 40);
+          height = 2649;
+          gates[1].open();
+          await waitFor(() => streamed('后半段'), 'second part missing');
+          await settle();
+          assert.equal(list.scrollTop, height - 666, 'reader back at the end by hand was not followed');
+        });
+
+        // 4. A follow scroll still waiting for its frame when the reader scrolls up is dropped.
+        height = 2249;
+        await runReply(async gates => {
+          gates[0].open();
+          await waitFor(() => streamed('前半段'), 'first part missing');
+          await settle();
+          const frames = [];
+          global.requestAnimationFrame = callback => frames.push(callback);
+          height = 2449;
+          gates[1].open();
+          await waitFor(() => streamed('后半段'), 'second part missing');
+          scrollListTo(600);
+          global.requestAnimationFrame = nextFrame;
+          frames.forEach(callback => callback());
+          assert.equal(list.scrollTop, 600, 'a queued follow scroll pulled the reader back');
+        });
+        assert.equal(list.scrollTop, 600, 'the reply ending pulled the reader back');
+
+        // 5. Scrolling up while the chat list reloads after the reply keeps the reader there,
+        // however the final scroll would move (here smooth scrolls land at once).
+        list.scrollTo = ({ top }) => { list.scrollTop = top; };
+        height = 2249;
+        await runReply(async gates => {
+          gates[0].open();
+          gates[1].open();
+          await waitFor(() => streamed('后半段'), 'second part missing');
+          await settle();
+          assert.equal(list.scrollTop, height - 666, 'a newly sent reply was not followed');
+        }, () => scrollListTo(600));
+        assert.equal(list.scrollTop, 600, 'reader pulled back while the chat list reloaded after the reply');
+
+        // 6. The same for a regenerate, which reloads the chat list and then its messages.
+        scrollListTo(height - 666);
+        const answer = [...list.querySelectorAll('.message-role-assistant')].at(-1);
+        const ending = gate();
+        slowReply = ending.promise;
+        answer.querySelector('[data-message-menu-toggle]').click();
+        answer.querySelector('[data-action="regenerate"]').click();
+        await waitFor(() => streamed('新答案'), 'held regenerate did not stream');
+        const reloads = gate();
+        slowNetwork = reloads.promise;
+        slowReply = null;
+        ending.open();
+        await waitFor(() => !list.querySelector('.streaming-cursor'), 'held regenerate did not end');
+        await settle();
+        scrollListTo(600);
+        slowNetwork = null;
+        reloads.open();
+        await settle();
+        assert.equal(list.scrollTop, 600, 'reader pulled back while a regenerate reloaded');
+      } finally {
+        partGates = null;
+        slowReply = null;
+        slowNetwork = null;
+        releases.forEach(open => open());
+        global.requestAnimationFrame = nextFrame;
+        await settle();
+        delete list.scrollTop;
+        delete list.scrollHeight;
+        delete list.scrollTo;
+      }
+    });
 
     // Runs before the sign-out steps because it ends by deleting the current chat.
     await t.test('back-to-latest button follows the distance from the latest message', async () => {

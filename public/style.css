@@ -557,6 +557,9 @@ html[data-theme="light"] {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  /* On a reflow (a phone turned sideways) Chrome's anchoring threw a reader following
+     a reply thousands of px up, and it never kept anyone's place here anyway. */
+  overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: var(--dialogue-line) transparent;
   background: var(--dialogue-bg);

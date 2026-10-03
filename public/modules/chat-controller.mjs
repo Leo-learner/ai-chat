@@ -126,6 +126,7 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
   }
   
   function renderMessages({ scroll = true } = {}) {
+    const { scrollTop } = dom.messagesContainer;
     cleanupStreamingBubble();
     dom.messagesContainer.innerHTML = '';
     const shouldLimit = state.messages.length > MESSAGE_RENDER_LIMIT && !state.messageRenderExpanded;
@@ -146,6 +147,8 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
       dom.messagesContainer.appendChild(createMessageElement(msg));
     }
     if (scroll) scrollToBottom({ smooth: false });
+    // Emptying the list can drop the reader's place; put them back on it.
+    else dom.messagesContainer.scrollTop = scrollTop;
   }
   
   function isNearBottom(el = dom.messagesContainer, threshold = 120) {
@@ -153,8 +156,25 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
     return el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
   }
   
+  // Whether the reader stays with the latest message. Set whenever the app scrolls
+  // there and cleared only when the reader scrolls up away from it, so a smooth
+  // scroll still under way, or text arriving between frames, isn't taken as leaving.
+  let followLatest = true;
+  let lastScrollTop = 0;
+
+  function trackMessagesScroll() {
+    const el = dom.messagesContainer;
+    if (isNearBottom(el)) followLatest = true;
+    else if (el.scrollTop < lastScrollTop) followLatest = false;
+    lastScrollTop = el.scrollTop;
+    syncScrollToBottomButton();
+  }
+
   function scrollToBottom({ smooth = true } = {}) {
+    followLatest = true;
     requestAnimationFrame(() => {
+      // The reader scrolled up after this was queued; leave them there.
+      if (!followLatest) return;
       try {
         dom.messagesContainer.scrollTo({
           top: dom.messagesContainer.scrollHeight,
@@ -163,6 +183,7 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
       } catch {
         dom.messagesContainer.scrollTop = dom.messagesContainer.scrollHeight;
       }
+      lastScrollTop = dom.messagesContainer.scrollTop;
       syncScrollToBottomButton();
     });
   }
@@ -502,12 +523,11 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
         onEvent(parsed) {
           if (parsed.type === 'content') {
             responseStarted = true;
-            // Only follow the stream if the user is already near the bottom; if they
-            // scrolled up to read, don't yank them back down.
-            const stick = isNearBottom();
             fullContent += parsed.content || '';
             renderLiveContent(streamContentEl, fullContent);
-            if (stick) scrollToBottom({ smooth: false });
+            // Only follow the stream while the reader stays with it; if they
+            // scrolled up to read, don't yank them back down.
+            if (followLatest) scrollToBottom({ smooth: false });
           } else if (parsed.type === 'search_status') {
             updateStreamStatus(parsed.message || '联网搜索状态已更新', parsed.status || '');
           } else if (parsed.type === 'context_status') {
@@ -552,6 +572,8 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
       updateSendButton();
   
       if (finalize === 'done' && assistantMessage) {
+        // As while streaming, only a reader still following is taken to the end of the
+        // reply, asked again after each reload; one who scrolled up keeps their place.
         if (mode === 'send') {
           state.messages.push(assistantMessage);
           clearInputDraftByKey(draftKeyAtStart);
@@ -564,18 +586,18 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
           }
         } else if (regenMessageIndex >= 0) {
           state.messages = [...state.messages.slice(0, regenMessageIndex), assistantMessage];
-          renderMessages();
+          renderMessages({ scroll: followLatest });
         }
         await loadChats();
         if (mode === 'regenerate') {
-          await loadMessages();
+          await loadMessages({ scroll: false });
           const refreshed = state.messages.find(m => String(m.id) === String(assistantMessage.id));
           if (refreshed) {
             refreshed.contextStatus = assistantMessage.contextStatus;
             refreshed.searchResults = assistantMessage.searchResults;
-            renderMessages();
+            renderMessages({ scroll: followLatest });
           }
-        } else {
+        } else if (followLatest) {
           scrollToBottom();
         }
       } else if (finalize === 'abort') {
@@ -725,7 +747,7 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
     restoreInputDraft();
   }
   
-  async function loadMessages() {
+  async function loadMessages({ scroll = true } = {}) {
     const chatId = state.currentChat?.id;
     if (!chatId) return;
   
@@ -734,12 +756,12 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
       // Drop the reply if another chat was opened, or the user signed out, meanwhile.
       if (state.currentChat?.id !== chatId) return;
       state.messages = data.messages || [];
-      renderMessages();
-      scrollToBottom();
+      renderMessages({ scroll });
+      if (scroll) scrollToBottom();
     } catch (err) {
       console.error('Failed to load messages:', err);
     }
   }
 
-  return { abortActiveRequest, batchDeleteSelected, clearInputDrafts, copyMessageContent, enterBatchMode, exitBatchMode, loadChats, loadMessages, loadModels, newChat, openChat, renderChatList, renameChat, resizeComposer, restoreInputDraft, runMessageAction, saveInputDraft, scrollToBottom, sendMessage, setWebSearchEnabled, showEmptyState, syncScrollToBottomButton, updateSendButton };
+  return { abortActiveRequest, batchDeleteSelected, clearInputDrafts, copyMessageContent, enterBatchMode, exitBatchMode, loadChats, loadMessages, loadModels, newChat, openChat, renderChatList, renameChat, resizeComposer, restoreInputDraft, runMessageAction, saveInputDraft, scrollToBottom, sendMessage, setWebSearchEnabled, showEmptyState, syncScrollToBottomButton, trackMessagesScroll, updateSendButton };
 }
