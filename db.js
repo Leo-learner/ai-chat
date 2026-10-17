@@ -19,22 +19,24 @@ runMigrations(db, path.join(__dirname, 'db', 'migrations'));
 
 // ── User queries ────────────────────────────────────────
 const userQueries = {
-  create: db.prepare(`
-    INSERT INTO users (id, username, email, password, role)
-    VALUES (?, ?, ?, ?, ?)
+  // Accounts created on first Clerk sign-in have no local password ('').
+  createLinked: db.prepare(`
+    INSERT INTO users (id, username, email, password, role, clerk_user_id)
+    VALUES (?, ?, ?, '', ?, ?)
   `),
   findByUsername: db.prepare(`SELECT * FROM users WHERE username = ?`),
   findByEmail:    db.prepare(`SELECT * FROM users WHERE email = ? COLLATE NOCASE`),
   findById:       db.prepare(`SELECT id, username, email, avatar, role, created_at FROM users WHERE id = ?`),
-  // Same safe fields plus token_version, which authRequired compares with the JWT.
-  findAuthById:   db.prepare(`SELECT id, username, email, avatar, role, created_at, token_version FROM users WHERE id = ?`),
-  // Includes the password hash — used only server-side to verify the current
-  // password before a self-service username/password change. Never returned to clients.
-  findWithPasswordById: db.prepare(`SELECT * FROM users WHERE id = ?`),
+  findByClerkId:  db.prepare(`SELECT id, username, email, avatar, role, created_at FROM users WHERE clerk_user_id = ?`),
+  // Old password accounts that nobody has claimed yet; includes the hash for the one-time check.
+  findUnlinkedByUsername: db.prepare(`SELECT * FROM users WHERE username = ? AND clerk_user_id IS NULL AND password != ''`),
+  findUnlinkedByEmail:    db.prepare(`SELECT * FROM users WHERE email = ? COLLATE NOCASE AND clerk_user_id IS NULL AND password != ''`),
+  // Guarded so two claims racing for one account cannot both succeed.
+  linkClerk: db.prepare(`
+    UPDATE users SET clerk_user_id = ?, updated_at = datetime('now')
+    WHERE id = ? AND clerk_user_id IS NULL AND password = ?
+  `),
   updateUsername: db.prepare(`UPDATE users SET username = ?, updated_at = datetime('now') WHERE id = ?`),
-  // A password change always revokes every previously issued token.
-  updatePassword: db.prepare(`UPDATE users SET password = ?, token_version = token_version + 1, updated_at = datetime('now') WHERE id = ?`),
-  bumpTokenVersion: db.prepare(`UPDATE users SET token_version = token_version + 1, updated_at = datetime('now') WHERE id = ?`),
 };
 
 // Explicit deletes instead of relying on ON DELETE CASCADE, which databases

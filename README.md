@@ -33,9 +33,12 @@ mkdir -p ~/.ai-chat
 Create `~/.ai-chat/secrets.env` for private secrets:
 
 ```bash
-JWT_SECRET=replace-with-a-long-random-string
 DEEPSEEK_API_KEY=sk-your-key
 ```
+
+Sign-in uses the shared dkz12345 Clerk account; only public values are needed (no Clerk secret key):
+`CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_KEY_FILE` (the instance's JWT **public** key, see `deploy/clerk-dkz12345.pem`)
+and `CLERK_AUTHORIZED_PARTIES` (this site's origin, default `https://aichat.dkz12345.com`).
 
 Adjust non-secret settings in `.env` as needed, then start the server:
 
@@ -72,10 +75,10 @@ npm run smoke:security-latency
 
 - `data/`, logs, databases, backup files, build artifacts, and local secret files are ignored by Git.
 - Legacy control and Finder endpoints return a fixed 403 response; their implementations are not shipped.
-- Use a strong `JWT_SECRET` in production. Do not use development defaults.
-- Registration is closed unless `REGISTRATION_MODE` is `invite` (with `REGISTRATION_INVITE_CODES`) or `open`.
+- Production refuses to start without the Clerk publishable key and JWT public key. API calls must carry the Clerk session token as `Authorization: Bearer`; the Clerk cookie alone is not accepted.
+- `REGISTRATION_MODE=closed` (default) only lets people claim existing accounts with their old password; `open` creates an account on first sign-in (the old `invite` mode now behaves like `closed`). `OWNER_CLERK_USER_ID` is treated as admin.
 - Each user has a daily message quota, a concurrent-stream cap, and a chat-count cap; admins are exempt from the quota and chat cap.
-- Changing the password or using "sign out of all devices" revokes every previously issued token.
+- Passwords, two-step verification and signed-in devices are managed on https://accounts.dkz12345.com/user.
 
 ## License
 
@@ -102,14 +105,17 @@ MIT
 
 ```bash
 # 必需
-JWT_SECRET=<your-strong-random-string>
+CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA
+CLERK_JWT_KEY_FILE=/opt/apps/ai-chat/deploy/clerk-dkz12345.pem
+CLERK_AUTHORIZED_PARTIES=https://aichat.dkz12345.com
 OPENROUTER_API_KEY=<your-openrouter-api-key>
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 DEFAULT_CHAT_MODEL=openrouter/free
 
-# 注册（默认 closed；invite 需要邀请码，多个用逗号分隔）
-REGISTRATION_MODE=invite
-REGISTRATION_INVITE_CODES=<random-code>
+# 注册：closed（默认）= 只能认领旧账号；open = 首次用统一账号登录即建号
+REGISTRATION_MODE=open
+# 站长的 Clerk user id，视为管理员（可选）
+OWNER_CLERK_USER_ID=<user_...>
 
 # 可选
 PORT=3200
@@ -148,7 +154,9 @@ cat > .env << 'EOF'
 NODE_ENV=production
 HOST=127.0.0.1
 PORT=3200
-JWT_SECRET=<random-string>
+CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA
+CLERK_JWT_KEY_FILE=/opt/apps/ai-chat/deploy/clerk-dkz12345.pem
+CLERK_AUTHORIZED_PARTIES=https://aichat.dkz12345.com
 OPENROUTER_API_KEY=<your-key>
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 DEFAULT_CHAT_MODEL=openrouter/free
@@ -160,9 +168,8 @@ MAX_CHAT_TITLE_CHARS=80
 MODEL_FIRST_BYTE_TIMEOUT_MS=30000
 MODEL_STREAM_IDLE_TIMEOUT_MS=45000
 MODEL_TOTAL_TIMEOUT_MS=300000
-REGISTRATION_MODE=invite
+REGISTRATION_MODE=open
 EOF
-echo "REGISTRATION_INVITE_CODES=$(openssl rand -hex 12)" >> .env
 chmod 600 .env
 
 # 4. systemd 服务：专用系统账户 + 沙箱（只有 data/ 可写）
@@ -216,10 +223,10 @@ sudo systemctl start ai-chat
 
 ### 安全注意事项
 
-- 使用强随机 `JWT_SECRET`（`openssl rand -hex 32`）
+- 登录用 dkz12345 统一的 Clerk 账号：服务器只放公钥（`CLERK_JWT_KEY_FILE`），不放 Clerk 私钥；API 只认 `Authorization: Bearer` 里的 Clerk 令牌
 - `.env` 文件权限必须为 `600`
 - API Key 不通过前端传输，所有模型调用走后端代理
 - systemd 服务以专用 `aichat` 账户运行，启用 `ProtectSystem=strict`、`ProtectHome=true` 等沙箱，只有 `data/` 可写（见 `deploy/systemd/ai-chat.service`）
 - CSP（不允许内联脚本和内联样式）、HSTS（仅 HTTPS 请求）、frame 限制等响应安全头由应用统一发送，Nginx 不重复添加
-- 默认关闭注册；对外开放请使用邀请码模式，并保留每日额度、并发和会话数上限
+- 默认 `REGISTRATION_MODE=closed`（只能认领旧账号），对外开放需显式设为 `open`：首次用统一账号登录即建号，每日额度、并发和会话数上限照旧
 - 生产环境必须先运行 `npm run build`，且不得设置 `SERVE_DIST=0`

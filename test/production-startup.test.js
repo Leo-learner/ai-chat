@@ -49,7 +49,8 @@ test('production refuses raw frontend mode and invalid numeric limits', () => {
     const baseEnv = {
       ...process.env,
       NODE_ENV: 'production',
-      JWT_SECRET: 'production-test-secret-with-at-least-32-chars',
+      CLERK_PUBLISHABLE_KEY: 'pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA',
+      CLERK_JWT_KEY_FILE: path.join(projectRoot, 'deploy', 'clerk-dkz12345.pem'),
       DB_PATH: path.join(tempRoot, 'chat.db'),
     };
     const raw = spawnSync(process.execPath, ['server.js'], {
@@ -84,7 +85,8 @@ test('production serves verified dist assets without exposing source modules', a
       SERVE_DIST: '1',
       PORT: String(port),
       HOST: '127.0.0.1',
-      JWT_SECRET: 'production-test-secret-with-at-least-32-chars',
+      CLERK_PUBLISHABLE_KEY: 'pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA',
+      CLERK_JWT_KEY_FILE: path.join(projectRoot, 'deploy', 'clerk-dkz12345.pem'),
       DB_PATH: path.join(tempRoot, 'chat.db'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -2,7 +2,7 @@ const globals = require('globals');
 
 module.exports = [
   {
-    ignores: ['node_modules/**', 'public/dist/**', 'public/vendor/**'],
+    ignores: ['node_modules/**', 'public/dist/**', 'public/vendor/**', 'lib/clerk-gate/**', 'data/**'],
   },
   {
     files: ['**/*.js'],

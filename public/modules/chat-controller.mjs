@@ -509,10 +509,7 @@ export function createChatController({ state, dom, API, allowedChatModels, defau
     try {
       const res = await fetch(`/api/chats/${state.currentChat.id}/messages`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${state.token}`,
-        },
+        headers: { 'Content-Type': 'application/json', ...await API.authHeaders() },
         body: JSON.stringify(body),
         signal: controller.signal,
       });

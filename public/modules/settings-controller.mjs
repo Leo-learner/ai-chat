@@ -1,5 +1,5 @@
 export function createSettingsController({ state, dom, API, ui, logout }) {
-  const { appConfirm, appPrompt, closeSettings, setElementSuppressed, syncThemeControls, toast } = ui;
+  const { appPrompt, closeSettings, setElementSuppressed, syncThemeControls, toast } = ui;
 
   function setSettingsMessage(text, kind = '') {
     const el = dom.settingsMessage;
@@ -19,9 +19,6 @@ export function createSettingsController({ state, dom, API, ui, logout }) {
     if (!dom.settingsModal) return;
     dom.settingsModal._returnFocus = document.activeElement;
     if (dom.settingsUsername) dom.settingsUsername.value = state.user?.username || '';
-    if (dom.settingsNewPassword) dom.settingsNewPassword.value = '';
-    if (dom.settingsConfirmPassword) dom.settingsConfirmPassword.value = '';
-    if (dom.settingsCurrentPassword) dom.settingsCurrentPassword.value = '';
     setSettingsMessage('');
     syncThemeControls();
     dom.settingsBackdrop?.classList.remove('hidden');
@@ -31,52 +28,28 @@ export function createSettingsController({ state, dom, API, ui, logout }) {
     setTimeout(() => dom.settingsUsername?.focus(), 30);
   }
   
+  // Only the username lives here; passwords, two-step verification and devices
+  // are managed on the shared account page (linked from the dialog).
   async function submitSettings(e) {
     e.preventDefault();
-    const currentPassword = dom.settingsCurrentPassword?.value || '';
     const newUsername = (dom.settingsUsername?.value || '').trim();
-    const newPassword = dom.settingsNewPassword?.value || '';
-    const confirmPassword = dom.settingsConfirmPassword?.value || '';
-  
-    const usernameChanged = newUsername && newUsername !== (state.user?.username || '');
-    const wantsPassword = newPassword.length > 0;
-  
-    if (!usernameChanged && !wantsPassword) return setSettingsMessage('没有需要修改的内容', 'error');
-    if (usernameChanged && (newUsername.length < 2 || newUsername.length > 30)) {
-      return setSettingsMessage('用户名需为 2-30 个字符', 'error');
-    }
-    if (wantsPassword && newPassword.length < 8) return setSettingsMessage('新密码至少 8 位字符', 'error');
-    if (wantsPassword && newPassword !== confirmPassword) return setSettingsMessage('两次输入的新密码不一致', 'error');
-    if (!currentPassword) return setSettingsMessage('请输入当前密码以确认修改', 'error');
-  
-    const payload = { currentPassword };
-    if (usernameChanged) payload.newUsername = newUsername;
-    if (wantsPassword) payload.newPassword = newPassword;
-  
+    if (!newUsername || newUsername === (state.user?.username || '')) return setSettingsMessage('没有需要修改的内容', 'error');
+    if (newUsername.length < 2 || newUsername.length > 30) return setSettingsMessage('用户名需为 2-30 个字符', 'error');
+
     const userId = state.user?.id;
     const btn = dom.settingsSaveBtn;
     const original = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
     try {
-      // authRedirect:false so a wrong current password (400) doesn't trip the
-      // global 401/redirect handling; we surface the message inline instead.
-      const data = await API.patch('/auth/profile', payload, { authRedirect: false });
-      // The session ended (or another account signed in) while saving: storing
-      // this reply's fresh token would sign the old account back in on reload.
+      const data = await API.patch('/auth/profile', { newUsername }, { authRedirect: false });
+      // The session ended (or another account signed in) while saving.
       if (state.user?.id !== userId) return;
-      if (data.token) {
-        state.token = data.token;
-        try { localStorage.setItem('ai_chat_token', data.token); } catch {}
-      }
       if (data.user) {
         state.user = data.user;
         if (dom.userName) dom.userName.textContent = data.user.username;
         if (dom.userAvatar && data.user.username) dom.userAvatar.textContent = data.user.username[0].toUpperCase();
         if (dom.settingsUsername) dom.settingsUsername.value = data.user.username;
       }
-      if (dom.settingsNewPassword) dom.settingsNewPassword.value = '';
-      if (dom.settingsConfirmPassword) dom.settingsConfirmPassword.value = '';
-      if (dom.settingsCurrentPassword) dom.settingsCurrentPassword.value = '';
       setSettingsMessage('已保存', 'success');
       toast('设置已更新');
       setTimeout(closeSettings, 800);
@@ -87,42 +60,25 @@ export function createSettingsController({ state, dom, API, ui, logout }) {
     }
   }
 
-  async function logoutAllDevices() {
-    const ok = await appConfirm({
-      title: '退出所有设备',
-      message: '包括当前设备在内，所有已登录的设备都需要重新登录。',
-      confirmText: '全部退出',
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await API.post('/auth/logout-all', {});
-    } catch (err) {
-      return toast(err.message || '操作失败');
-    }
-    closeSettings();
-    logout();
-  }
-
   async function deleteAccount() {
     const result = await appPrompt({
       title: '注销账号',
-      message: '将永久删除你的账号和全部会话，无法恢复。',
-      fields: [{ name: 'password', label: '当前密码', type: 'password', required: true }],
+      message: '将永久删除你在 AI Dialogue 的账号和全部会话，无法恢复（dkz12345 统一账号不受影响）。',
+      fields: [{ name: 'username', label: `输入用户名「${state.user?.username || ''}」确认`, type: 'text', required: true }],
       confirmText: '永久删除',
       danger: true,
     });
-    if (!result?.password) return;
+    if (!result?.username) return;
     try {
-      await API.post('/auth/delete-account', { currentPassword: result.password }, { authRedirect: false });
+      await API.post('/auth/delete-account', { confirmUsername: result.username.trim() }, { authRedirect: false });
     } catch (err) {
       return toast(err.message || '注销失败');
     }
     closeSettings();
-    logout();
+    logout({ everywhere: false });
     toast('账号已注销');
   }
 
-  return { closeSettings, deleteAccount, logoutAllDevices, openSettings, submitSettings };
+  return { closeSettings, deleteAccount, openSettings, submitSettings };
 }
 

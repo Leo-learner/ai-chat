@@ -45,11 +45,12 @@ async function waitFor(predicate, message, timeoutMs = 3000) {
 test('frontend controllers send, stop, and regenerate through the real app entry', async t => {
   const html = fs.readFileSync(path.join(projectRoot, 'public', 'index.html'), 'utf8');
   const dom = new JSDOM(html, { url: 'https://chat-controller.example.test/' });
-  const globalNames = ['window', 'document', 'Node', 'DOMException', 'localStorage', 'navigator', 'marked', 'fetch', 'requestAnimationFrame', 'CSS'];
+  const globalNames = ['window', 'document', 'location', 'Node', 'DOMException', 'localStorage', 'navigator', 'marked', 'fetch', 'requestAnimationFrame', 'CSS'];
   const previous = new Map(globalNames.map(name => [name, Object.getOwnPropertyDescriptor(global, name)]));
   const globals = {
     window: dom.window,
     document: dom.window.document,
+    location: dom.window.location,
     Node: dom.window.Node,
     DOMException: dom.window.DOMException,
     localStorage: dom.window.localStorage,
@@ -67,7 +68,23 @@ test('frontend controllers send, stop, and regenerate through the real app entry
   window.matchMedia = query => ({ matches: phoneLayout && query === '(max-width: 720px)', addEventListener() {}, removeEventListener() {} });
   window.CSS = CSS;
   Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true });
-  localStorage.setItem('ai_chat_token', 'frontend-test-token');
+  // A stand-in for clerk-js: signing in or out swaps the session and tells the
+  // listeners, like the real one does when another tab or site changes it.
+  const clerkListeners = new Set();
+  const signInAs = (token, id) => {
+    window.Clerk.user = token ? { id } : null;
+    window.Clerk.session = token ? { getToken: async () => token } : null;
+    for (const listener of clerkListeners) listener({ user: window.Clerk.user });
+  };
+  window.Clerk = {
+    user: { id: 'clerk_u1' },
+    session: { getToken: async () => 'tester-token' },
+    async load() {},
+    addListener(listener) { clerkListeners.add(listener); return () => clerkListeners.delete(listener); },
+    async redirectToSignIn() {},
+    async signOut() { signInAs(null); },
+  };
+  let secondName = 'second';
 
   const chats = [];
   const messages = [];
@@ -84,15 +101,12 @@ test('frontend controllers send, stop, and regenerate through the real app entry
     if (slowNetwork) await slowNetwork;
     if (tokenExpired && options.headers?.Authorization) return json({ error: '登录已过期' }, 401);
     const pathname = String(url).replace(/^https?:\/\/[^/]+/, '');
-    if (pathname === '/api/auth/me') return json({ user: { id: 'u1', username: 'tester' } });
-    if (pathname === '/api/auth/login') {
-      // The first account signs back in by its name; any other name is the second account.
-      if (JSON.parse(options.body).login === 'tester') return json({ token: 'tester-token', user: { id: 'u1', username: 'tester' } });
-      return json({ token: 'second-token', user: { id: 'u2', username: 'second' } });
+    if (pathname === '/api/auth/me') {
+      return json({ user: options.headers?.Authorization === 'Bearer second-token' ? { id: 'u2', username: secondName } : { id: 'u1', username: 'tester' } });
     }
     if (pathname === '/api/auth/profile' && options.method === 'PATCH') {
-      // Like routes/auth.js, a saved profile comes back with a freshly signed token.
-      return json({ token: 'renamed-token', user: { id: 'u2', username: JSON.parse(options.body).newUsername } });
+      secondName = JSON.parse(options.body).newUsername;
+      return json({ user: { id: 'u2', username: secondName } });
     }
     if (pathname === '/api/models') return json({ models: [{ id: 'openrouter/free' }], webSearch: { enabled: false } });
     if (pathname === '/api/chats' && (!options.method || options.method === 'GET')) {
@@ -472,9 +486,10 @@ test('frontend controllers send, stop, and regenerate through the real app entry
     await new Promise(resolve => setTimeout(resolve, 50));
     assertBlankChatView('once the slow responses arrive');
 
+    // Someone half-typed an old-account claim on the sign-in screen, then signed in another way.
     document.getElementById('loginUser').value = 'second';
     document.getElementById('loginPass').value = 'second-password';
-    document.getElementById('loginForm').requestSubmit();
+    signInAs('second-token', 'clerk_u2');
     await waitFor(() => document.getElementById('userName').textContent === 'second', 'second account did not sign in');
     await new Promise(resolve => setTimeout(resolve, 50));
     assertBlankChatView('for the next account');
@@ -485,11 +500,10 @@ test('frontend controllers send, stop, and regenerate through the real app entry
     assert.equal(document.getElementById('loginPass').value, '', 'password left in the sign-in form');
 
     // Save a new username, then sign out from the settings dialog before the
-    // reply arrives: its fresh token must not sign the account back in on reload.
+    // reply arrives: the late reply must not put the account back on screen.
     const saveButton = document.getElementById('settingsSaveBtn');
     document.getElementById('settingsBtn').click();
     document.getElementById('settingsUsername').value = 'second-renamed';
-    document.getElementById('settingsCurrentPassword').value = 'second-password';
     let finishSaving;
     slowNetwork = new Promise(resolve => { finishSaving = resolve; });
     document.getElementById('settingsForm').requestSubmit();
@@ -498,7 +512,7 @@ test('frontend controllers send, stop, and regenerate through the real app entry
     slowNetwork = null;
     finishSaving();
     await waitFor(() => !saveButton.disabled, 'save button not restored after the late reply');
-    assert.equal(localStorage.getItem('ai_chat_token'), null, 'late profile reply stored the token again');
+    assert.equal(document.getElementById('userName').textContent, '', 'late profile reply put the account back on screen');
     assert.equal(document.getElementById('authView').classList.contains('hidden'), false, 'sign-in view no longer shown');
     assert.equal([...document.querySelectorAll('.toast')].some(el => el.textContent === '设置已更新'), false,
       'success toast shown after sign-out');
@@ -506,24 +520,20 @@ test('frontend controllers send, stop, and regenerate through the real app entry
       .filter(field => field.value).map(field => field.id);
     assert.deepEqual(filledSettingsInputs(), [], 'settings form kept what the signed-out account typed');
 
-    // Let the token expire while the settings dialog holds typed passwords and the
+    // Let the token expire while the settings dialog holds a typed username and the
     // delete-account prompt is open over it: a new chat requested just before comes
     // back 401, and neither dialog may stay open over the sign-in view.
-    document.getElementById('loginUser').value = 'second';
-    document.getElementById('loginPass').value = 'second-password';
-    document.getElementById('loginForm').requestSubmit();
+    signInAs('second-token', 'clerk_u2');
     await waitFor(() => !document.getElementById('chatView').classList.contains('hidden'), 'second account did not sign in again');
     await new Promise(resolve => setTimeout(resolve, 50));
     let finishCreating;
     slowNetwork = new Promise(resolve => { finishCreating = resolve; });
     document.getElementById('railNewChatBtn').click();
     document.getElementById('settingsBtn').click();
-    for (const id of ['settingsNewPassword', 'settingsConfirmPassword', 'settingsCurrentPassword']) {
-      document.getElementById(id).value = 'typed-password';
-    }
+    document.getElementById('settingsUsername').value = 'typed-name';
     document.getElementById('settingsDeleteAccountBtn').click();
-    (await waitFor(() => document.querySelector('[data-dialog-field="password"]'), 'delete-account prompt did not open'))
-      .value = 'typed-password';
+    (await waitFor(() => document.querySelector('[data-dialog-field="username"]'), 'delete-account prompt did not open'))
+      .value = 'typed-name';
     tokenExpired = true;
     slowNetwork = null;
     finishCreating();
@@ -537,9 +547,7 @@ test('frontend controllers send, stop, and regenerate through the real app entry
     // Sign the first account back in, open the sheet on its reply, and let the
     // token expire the same way: the sheet must not stay over the sign-in view.
     tokenExpired = false;
-    document.getElementById('loginUser').value = 'tester';
-    document.getElementById('loginPass').value = 'tester-password';
-    document.getElementById('loginForm').requestSubmit();
+    signInAs('tester-token', 'clerk_u1');
     (await waitFor(() => document.querySelector('.chat-item[data-chat-id="c1"]'), 'first account did not sign back in')).click();
     const reply = await waitFor(() => messageList.querySelector('.message-role-assistant'), 'first account chat did not reopen');
     slowNetwork = new Promise(resolve => { finishCreating = resolve; });

@@ -8,12 +8,7 @@ let token;
 
 test.before(async () => {
   fixture = await startAppFixture();
-  const registration = await jsonRequest(fixture.baseUrl, '/api/auth/register', {
-    method: 'POST',
-    body: { username: 'chat-flow-user', email: 'chat-flow@example.test', password: 'correct-horse' },
-  });
-  assert.equal(registration.response.status, 201);
-  token = registration.payload.token;
+  ({ token } = await fixture.createUser('chat-flow-user'));
 });
 
 test.after(async () => {
@@ -121,11 +116,7 @@ for (const scenario of [
     fixture = await startAppFixture({
       modelTimeouts: { firstByteMs: 120, idleMs: 120, totalMs: 1000 },
     });
-    const registered = await jsonRequest(fixture.baseUrl, '/api/auth/register', {
-      method: 'POST',
-      body: { username: 'flow-user', email: 'flow@example.test', password: 'strong-password' },
-    });
-    token = registered.payload.token;
+    ({ token } = await fixture.createUser('flow-user'));
 
     const chat = await createChat(scenario.code);
     const response = await send(chat.id, { content: scenario.prompt });

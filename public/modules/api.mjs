@@ -35,10 +35,13 @@ function createRequestSignal(parentSignal, timeoutMs) {
 export function createApiClient({ getToken, onAuthExpired, base = '/api' }) {
   const client = {
     base,
+    // A fresh Clerk session token (clerk-js caches it until shortly before expiry).
+    async authHeaders() {
+      const token = await getToken?.();
+      return token ? { Authorization: 'Bearer ' + token } : {};
+    },
     async request(method, path, body = null, { signal, timeoutMs = API_DEFAULT_TIMEOUT_MS, authRedirect = true } = {}) {
-      const headers = { 'Content-Type': 'application/json' };
-      const token = getToken?.();
-      if (token) headers.Authorization = 'Bearer ' + token;
+      const headers = { 'Content-Type': 'application/json', ...await this.authHeaders() };
 
       const opts = { method, headers };
       if (body) opts.body = JSON.stringify(body);
@@ -49,10 +52,8 @@ export function createApiClient({ getToken, onAuthExpired, base = '/api' }) {
         const res = await fetch(this.base + path, opts);
         const contentType = res.headers.get('content-type') || '';
         const data = contentType.includes('application/json') ? await res.json() : { error: await res.text() };
-        if (res.status === 401 && authRedirect && path !== '/auth/me' && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
-          onAuthExpired?.();
-        }
-        if (!res.ok) throw new Error(data.error || 'Request failed');
+        if (res.status === 401 && authRedirect && !path.startsWith('/auth/')) onAuthExpired?.();
+        if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { code: data.code, status: res.status });
         return data;
       } catch (err) {
         if (err?.name === 'AbortError') {

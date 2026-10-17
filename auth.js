@@ -1,41 +1,46 @@
-const jwt = require('jsonwebtoken');
 const { userQueries } = require('./db');
 
-const SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
+// Sign-in is the shared dkz12345 Clerk account. Requests carry the short-lived
+// Clerk session token as `Authorization: Bearer`; it is verified locally with
+// the instance's public key (no Clerk secret key on this server) and mapped to
+// the local user row that owns the chats.
+let gate = null;
+let ownerUserId = null;
 
-// `tv` mirrors users.token_version. Tokens issued before the column existed
-// carry no `tv` and are treated as version 0.
-function signToken(user) {
-  return jwt.sign(
-    { id: user.id, username: user.username, tv: user.token_version || 0 },
-    SECRET,
-    { algorithm: 'HS256', expiresIn: '30d' },
-  );
+function configureAuth({ publishableKey, jwtKey, authorizedParties, ownerClerkUserId = null }) {
+  ownerUserId = ownerClerkUserId || null;
+  // clerk-gate is an ES module; load it once and reuse the gate.
+  gate = import('./lib/clerk-gate/clerk-gate.js')
+    .then(({ createClerkGate }) => createClerkGate({ publishableKey, jwtKey, authorizedParties }));
+  gate.catch(() => {});
 }
 
-function verifyToken(token) {
-  return jwt.verify(token, SECRET, { algorithms: ['HS256'] });
+function profileOf(clerkUser) {
+  const { id, email, username, name } = clerkUser;
+  return { id, email, username, name };
+}
+
+// { clerk: null } when signed out; { clerk, user: null } when signed in to Clerk
+// but not linked to a local account yet; otherwise both.
+async function identify(req) {
+  if (!gate) return { clerk: null, user: null };
+  const result = await (await gate).authenticate(req.headers);
+  if (!result.ok || result.source !== 'bearer') return { clerk: null, user: null };
+  const clerk = profileOf(result.user);
+  const row = userQueries.findByClerkId.get(clerk.id);
+  const user = row && clerk.id === ownerUserId ? { ...row, role: 'admin' } : row || null;
+  return { clerk, user };
 }
 
 // Express middleware
 function authRequired(req, res, next) {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-  try {
-    const payload = verifyToken(header.slice(7));
-    const row = userQueries.findAuthById.get(payload.id);
-    if (!row) return res.status(401).json({ error: 'User not found' });
-    const { token_version: tokenVersion, ...user } = row;
-    if ((payload.tv || 0) !== tokenVersion) {
-      return res.status(401).json({ error: 'Session has been signed out' });
-    }
+  identify(req).then(({ clerk, user }) => {
+    if (!clerk) return res.status(401).json({ error: 'Authentication required' });
+    if (!user) return res.status(403).json({ error: '请先完成账号关联', code: 'LINK_REQUIRED' });
+    req.clerk = clerk;
     req.user = user;
     next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired token' });
-  }
+  }, next);
 }
 
-module.exports = { signToken, verifyToken, authRequired };
+module.exports = { authRequired, configureAuth, identify };

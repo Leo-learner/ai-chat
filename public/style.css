@@ -98,6 +98,7 @@ button:disabled { cursor: not-allowed; }
 }
 .auth-tab.active { border-color: var(--dialogue-accent); color: var(--dialogue-text); }
 .auth-form { display: grid; gap: 18px; }
+.auth-signin { margin-top: 26px; }
 
 /* Sidebar */
 .sidebar-backdrop,

@@ -346,7 +346,7 @@ export function createUiController({
     document.querySelectorAll('[aria-controls="sidebar"]').forEach(btn => btn.setAttribute('aria-expanded', 'true'));
     setElementSuppressed(document.getElementById('main'), true);
     setElementSuppressed(document.querySelector('.dialogue-rail'), true);
-    if (refresh && state.token) getChatController().loadChats({ showLoading: state.chats.length === 0, notifyError: true });
+    if (refresh && state.user) getChatController().loadChats({ showLoading: state.chats.length === 0, notifyError: true });
     focusFirstInteractive(sidebar);
   }
   

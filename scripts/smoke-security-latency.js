@@ -89,6 +89,8 @@ async function main() {
   const appPort = await listen(portProbe);
   await new Promise(resolve => portProbe.close(resolve));
 
+  const { createTestSigner, TEST_PUBLISHABLE_KEY } = await import('../lib/clerk-gate/test-signer.js');
+  const signer = createTestSigner();
   appProcess = spawn(process.execPath, ['server.js'], {
     cwd: projectRoot,
     env: {
@@ -99,7 +101,9 @@ async function main() {
       SERVE_DIST: '1',
       RATE_LIMIT_DISABLED: 'true',
       DB_PATH: dbPath,
-      JWT_SECRET: 'smoke-only-secret-with-more-than-32-characters',
+      CLERK_PUBLISHABLE_KEY: TEST_PUBLISHABLE_KEY,
+      CLERK_JWT_KEY: signer.jwtKey,
+      CLERK_AUTHORIZED_PARTIES: `http://127.0.0.1:${appPort}`,
       OPENROUTER_API_KEY: 'smoke-key',
       OPENROUTER_BASE_URL: `http://127.0.0.1:${providerPort}/api/v1`,
       DEFAULT_CHAT_MODEL: 'openrouter/free',
@@ -133,20 +137,22 @@ async function main() {
     assert.equal(disabledResponse.status, 403);
   }
 
-  const oversized = await fetch(`${baseUrl}/api/auth/register`, {
+  const oversized = await fetch(`${baseUrl}/api/auth/link/claim`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'u', email: 'u@example.test', password: 'x'.repeat(270_000) }),
+    body: JSON.stringify({ login: 'u', password: 'x'.repeat(270_000) }),
   });
   assert.equal(oversized.status, 413);
 
-  const registration = await jsonRequest(baseUrl, '/api/auth/register', {
+  // A Clerk-shaped session token signed with a throwaway key, then the first-sign-in account.
+  const now = Math.floor(Date.now() / 1000);
+  const token = signer.token({ sub: 'user_security-smoke', azp: baseUrl, iat: now, nbf: now - 5, exp: now + 600, email: 'security@example.test' });
+  const registration = await jsonRequest(baseUrl, '/api/auth/link/new', {
     method: 'POST',
-    body: { username: 'security-smoke', email: 'security@example.test', password: 'correct-horse' },
+    token,
+    body: { username: 'security-smoke' },
   });
   assert.equal(registration.response.status, 201);
-  const token = registration.payload.token;
-  assert.ok(token);
 
   const badTitle = await jsonRequest(baseUrl, '/api/chats', {
     method: 'POST',

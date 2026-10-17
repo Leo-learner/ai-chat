@@ -137,6 +137,10 @@ async function startAppFixture({
   const portProbe = http.createServer();
   const appPort = await listen(portProbe);
   await new Promise(resolve => portProbe.close(resolve));
+  const baseUrl = `http://127.0.0.1:${appPort}`;
+  // Clerk-shaped session tokens signed with a throwaway key: no network, no real instance.
+  const { createTestSigner, TEST_PUBLISHABLE_KEY } = await import('../../lib/clerk-gate/test-signer.js');
+  const signer = createTestSigner();
 
   const appProcess = spawn(process.execPath, ['server.js'], {
     cwd: projectRoot,
@@ -150,7 +154,9 @@ async function startAppFixture({
       AUTH_RATE_LIMIT_MAX: String(authRateLimitMax),
       AUTH_RATE_LIMIT_WINDOW_MS: '60000',
       DB_PATH: dbPath,
-      JWT_SECRET: 'core-test-secret-with-more-than-32-characters',
+      CLERK_PUBLISHABLE_KEY: TEST_PUBLISHABLE_KEY,
+      CLERK_JWT_KEY: signer.jwtKey,
+      CLERK_AUTHORIZED_PARTIES: baseUrl,
       OPENROUTER_API_KEY: 'core-test-key',
       OPENROUTER_BASE_URL: `http://127.0.0.1:${providerPort}/api/v1`,
       DEFAULT_CHAT_MODEL: 'openrouter/free',
@@ -165,14 +171,29 @@ async function startAppFixture({
   appProcess.stdout.on('data', chunk => logs.push(String(chunk)));
   appProcess.stderr.on('data', chunk => logs.push(String(chunk)));
 
-  const baseUrl = `http://127.0.0.1:${appPort}`;
   await waitForServer(baseUrl, logs);
+
+  // A session token for Clerk user `sub`, minted for this app and valid for 30 minutes.
+  const clerkToken = (sub, claims = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    return signer.token({ sub, azp: baseUrl, iat: now, nbf: now - 5, exp: now + 1800, email: `${sub.replace(/^user_/, '')}@example.test`, ...claims });
+  };
+  // Signs in as a new Clerk user and creates the linked local account.
+  const createUser = async (username, claims = {}) => {
+    const token = clerkToken(`user_${username}`, { email: `${username}@example.test`, ...claims });
+    const result = await jsonRequest(baseUrl, '/api/auth/link/new', { method: 'POST', token, body: { username } });
+    if (result.response.status !== 201) throw new Error(`link/new failed: ${JSON.stringify(result.payload)}`);
+    return { token, user: result.payload.user };
+  };
 
   return {
     baseUrl,
     dbPath,
     logs,
     provider,
+    signer,
+    clerkToken,
+    createUser,
     close: async () => {
       stopChild(appProcess);
       await provider.close();

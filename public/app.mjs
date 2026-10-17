@@ -21,7 +21,7 @@ import {
 } from './modules/message-renderer.mjs';
 
 let authController;
-const API = createApiClient({ getToken: () => state.token, onAuthExpired: () => authController?.handleAuthExpired() });
+const API = createApiClient({ getToken: () => authController?.getToken(), onAuthExpired: () => authController?.handleAuthExpired() });
 
 if (window.marked) {
   marked.setOptions({
@@ -105,7 +105,7 @@ const {
 authController = createAuthController({ state, dom, API, ui, chat: chatController });
 const { checkAuth, initAuth, logout } = authController;
 const settingsController = createSettingsController({ state, dom, API, ui, logout });
-const { closeSettings, deleteAccount, logoutAllDevices, openSettings, submitSettings } = settingsController;
+const { closeSettings, deleteAccount, openSettings, submitSettings } = settingsController;
 
 
 function initEvents() {
@@ -138,7 +138,6 @@ function initEvents() {
   dom.settingsBackdrop?.addEventListener('click', closeSettings);
   dom.settingsForm?.addEventListener('submit', submitSettings);
   dom.settingsLogoutBtn?.addEventListener('click', () => { closeSettings(); dom.logoutBtn.click(); });
-  dom.settingsLogoutAllBtn?.addEventListener('click', logoutAllDevices);
   dom.settingsDeleteAccountBtn?.addEventListener('click', deleteAccount);
   dom.settingsModal?.addEventListener('click', event => {
     const choice = event.target.closest('button[data-theme-choice]')?.dataset.themeChoice;

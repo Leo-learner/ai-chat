@@ -15,7 +15,6 @@ export function getStoredThemePreference() {
 }
 
 export const state = {
-  token: localStorage.getItem('ai_chat_token'),
   user: null,
   chats: [],
   currentChat: null,
@@ -46,8 +45,8 @@ export function normalizeChatModel(modelId) {
 }
 
 export const dom = Object.fromEntries([
-  'authView', 'chatView', 'loginForm', 'registerForm', 'loginError', 'regError',
-  'loginUser', 'loginPass', 'regUser', 'regEmail', 'regPass', 'regInvite', 'regInviteGroup', 'logoutBtn',
+  'authView', 'chatView', 'signInPanel', 'signInBtn', 'signInError', 'linkPanel',
+  'loginForm', 'registerForm', 'loginError', 'regError', 'loginUser', 'loginPass', 'regUser', 'logoutBtn',
   'newChatBtn', 'mobileMoreBtn', 'mobileMoreMenu', 'mobileMoreBackdrop',
   'closeMobileMoreBtn', 'mobileNewChatBtn', 'mobileSidebarBtn', 'sidebarBackdrop',
   'chatList', 'chatSearchInput', 'chatSearchEmpty', 'batchSelectBtn',
@@ -56,8 +55,7 @@ export const dom = Object.fromEntries([
   'messagesContainer', 'inputArea', 'modelSelect', 'messageInput',
   'webSearchToggle', 'sendBtn', 'stopBtn', 'scrollToBottomBtn', 'settingsBtn',
   'settingsBackdrop', 'settingsModal', 'closeSettingsBtn', 'settingsForm',
-  'settingsUsername', 'settingsNewPassword', 'settingsConfirmPassword',
-  'settingsCurrentPassword', 'settingsMessage', 'settingsSaveBtn',
-  'settingsLogoutBtn', 'settingsLogoutAllBtn', 'settingsDeleteAccountBtn'
+  'settingsUsername', 'settingsMessage', 'settingsSaveBtn',
+  'settingsLogoutBtn', 'settingsDeleteAccountBtn'
 ].map(id => [id, document.getElementById(id)]));
 dom.tabs = document.querySelectorAll('.auth-tab');

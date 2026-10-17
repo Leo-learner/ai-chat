@@ -30,7 +30,7 @@ test('fresh database applies every migration exactly once', () => {
     initialize(dbPath);
 
     const db = new Database(dbPath, { readonly: true });
-    assert.deepEqual(migrationIds(db), [1, 2, 3, 4]);
+    assert.deepEqual(migrationIds(db), [1, 2, 3, 4, 5]);
     const roleColumn = db.prepare('PRAGMA table_info(users)').all().find(column => column.name === 'role');
     assert.ok(roleColumn);
     assert.equal(roleColumn.dflt_value, "'user'");
@@ -69,7 +69,7 @@ test('legacy database gains role metadata without losing existing users', () => 
     initialize(dbPath);
 
     const migrated = new Database(dbPath, { readonly: true });
-    assert.deepEqual(migrationIds(migrated), [1, 2, 3, 4]);
+    assert.deepEqual(migrationIds(migrated), [1, 2, 3, 4, 5]);
     assert.deepEqual(migrated.prepare('SELECT id, username, role FROM users WHERE id = ?').get('legacy-id'), {
       id: 'legacy-id',
       username: 'legacy-user',
@@ -102,7 +102,7 @@ test('legacy role column without migration metadata is reconciled explicitly', (
 
     initialize(dbPath);
     const migrated = new Database(dbPath, { readonly: true });
-    assert.deepEqual(migrationIds(migrated), [1, 2, 3, 4]);
+    assert.deepEqual(migrationIds(migrated), [1, 2, 3, 4, 5]);
     assert.equal(migrated.prepare('PRAGMA table_info(users)').all().filter(column => column.name === 'role').length, 1);
     migrated.close();
   } finally {
