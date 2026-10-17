@@ -232,8 +232,10 @@ test('security headers: strict style policy everywhere, HSTS only behind HTTPS',
   await withFixture({}, async (fixture) => {
     const plain = await fetch(fixture.baseUrl);
     assert.match(plain.headers.get('content-security-policy'), /style-src 'self'(;|$)/);
-    assert.match(plain.headers.get('content-security-policy'), /script-src 'self' https:\/\/clerk\.dkz12345\.com(;|$)/);
-    assert.match(plain.headers.get('content-security-policy'), /connect-src 'self' https:\/\/clerk\.dkz12345\.com(;|$)/);
+    const csp = plain.headers.get('content-security-policy');
+    assert.match(csp, /script-src 'self' https:\/\/clerk\.dkz12345\.com https:\/\/\*\.protect\.clerk\.com(;|$)/);
+    assert.match(csp, /connect-src 'self' https:\/\/clerk\.dkz12345\.com https:\/\/\*\.protect\.clerk\.com:\*(;|$)/);
+    assert.match(csp, /frame-src 'self' https:\/\/\*\.protect\.clerk\.com(;|$)/);
     assert.equal(plain.headers.get('strict-transport-security'), null);
     const proxied = await fetch(fixture.baseUrl, { headers: { 'X-Forwarded-Proto': 'https' } });
     assert.equal(proxied.headers.get('strict-transport-security'), 'max-age=31536000');

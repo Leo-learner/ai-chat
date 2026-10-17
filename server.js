@@ -103,12 +103,14 @@ app.use((req, res, next) => {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    // clerk-js (no Clerk UI is mounted here) loads from and talks to our Clerk Frontend API.
-    "script-src 'self' https://clerk.dkz12345.com",
+    // clerk-js (no Clerk UI is mounted here) loads from and talks to our Clerk Frontend API,
+    // and loads Clerk Protect (session risk signals) from *.protect.clerk.com, as Clerk's CSP guide lists.
+    "script-src 'self' https://clerk.dkz12345.com https://*.protect.clerk.com",
     "style-src 'self'",
     "img-src 'self' data: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https://clerk.dkz12345.com",
+    "connect-src 'self' https://clerk.dkz12345.com https://*.protect.clerk.com:*",
+    "frame-src 'self' https://*.protect.clerk.com",
     "worker-src 'self' blob:",
   ].join('; '));
   // req.secure reflects X-Forwarded-Proto from the trusted loopback proxy.
