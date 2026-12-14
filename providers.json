@@ -1,5 +1,16 @@
 [
   {
+    "id": "openrouter",
+    "name": "OpenRouter Free Router",
+    "type": "openai",
+    "models": [
+      "openrouter/free"
+    ],
+    "defaultModel": "openrouter/free",
+    "baseURL": "{OPENROUTER_BASE_URL}",
+    "apiKey": "{OPENROUTER_API_KEY}"
+  },
+  {
     "id": "deepseek",
     "name": "DeepSeek",
     "type": "openai",
