@@ -124,7 +124,7 @@ function renderChatList() {
     });
 
     const body = document.createElement('div');
-    body.style.cssText = 'flex:1;min-width:0';
+    body.className = 'chat-item-body';
     body.innerHTML = `
       <div class="chat-item-title">${escapeHtml(chat.title)}</div>
       <div class="chat-item-model chat-item-meta">${escapeHtml(chatListMeta(chat))}</div>

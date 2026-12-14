@@ -1,5 +1,6 @@
-export const THEME_PREFERENCE_STORAGE_KEY = 'ai_chat_theme_preference';
-export const THEME_CHOICES = ['system', 'light', 'dark'];
+export const THEME_PREFERENCE_STORAGE_KEY = 'dkz.THEME';
+const LEGACY_THEME_STORAGE_KEY = 'ai_chat_theme_preference';
+export const THEME_CHOICES = ['light', 'dark', 'system'];
 export const DEFAULT_CHAT_MODEL = '';
 export const ALLOWED_CHAT_MODELS = [];
 export const CHAT_DRAFT_STORAGE_PREFIX = 'ai_chat_draft:';
@@ -7,7 +8,8 @@ export const MESSAGE_RENDER_LIMIT = 60;
 
 export function getStoredThemePreference() {
   try {
-    const stored = localStorage.getItem(THEME_PREFERENCE_STORAGE_KEY);
+    const stored = localStorage.getItem(THEME_PREFERENCE_STORAGE_KEY)
+      ?? localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
     return THEME_CHOICES.includes(stored) ? stored : 'light';
   } catch {
     return 'light';
@@ -56,6 +58,7 @@ export const dom = Object.fromEntries([
   'webSearchToggle', 'sendBtn', 'stopBtn', 'scrollToBottomBtn', 'settingsBtn',
   'settingsBackdrop', 'settingsModal', 'closeSettingsBtn', 'settingsForm',
   'settingsUsername', 'settingsMessage', 'settingsSaveBtn',
-  'settingsLogoutBtn', 'settingsDeleteAccountBtn'
+  'settingsLogoutBtn', 'settingsDeleteAccountBtn',
+  'themeToggleBtn', 'themeMenu', 'authThemeToggleBtn', 'authThemeMenu'
 ].map(id => [id, document.getElementById(id)]));
 dom.tabs = document.querySelectorAll('.auth-tab');

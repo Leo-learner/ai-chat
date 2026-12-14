@@ -14,7 +14,7 @@ export function createUiController({
   const themeQuery = window.matchMedia('(prefers-color-scheme: dark)');
   
   function themeChoiceLabel(choice) {
-    if (choice === 'light') return '浅色';
+    if (choice === 'light') return '亮色（默认）';
     if (choice === 'dark') return '深色';
     return '跟随系统';
   }
@@ -37,21 +37,36 @@ export function createUiController({
   }
   
   function applyThemePreference(preference = state.themePreference || getStoredThemePreference()) {
-    const normalized = THEME_CHOICES.includes(preference) ? preference : 'system';
+    const normalized = THEME_CHOICES.includes(preference) ? preference : 'light';
     state.themePreference = normalized;
-    const theme = resolveThemePreference(normalized);
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = normalized;
     document.documentElement.dataset.themePreference = normalized;
-    document.documentElement.style.colorScheme = theme;
+    document.getElementById('theme-color-meta')?.setAttribute('content', resolveThemePreference(normalized) === 'dark' ? '#05070E' : '#F6F8FC');
     syncThemeControls();
   }
   
   function setThemePreference(preference) {
-    const normalized = THEME_CHOICES.includes(preference) ? preference : 'system';
+    const normalized = THEME_CHOICES.includes(preference) ? preference : 'light';
     state.themePreference = normalized;
     try { localStorage.setItem(THEME_PREFERENCE_STORAGE_KEY, normalized); } catch {}
     applyThemePreference(normalized);
     toast(`外观已切换为${themeChoiceLabel(normalized)}`);
+  }
+
+  function closeThemeMenus(except = null) {
+    for (const [btn, menu] of [[dom.themeToggleBtn, dom.themeMenu], [dom.authThemeToggleBtn, dom.authThemeMenu]]) {
+      if (!menu || menu === except) continue;
+      menu.classList.add('hidden');
+      btn?.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function toggleThemeMenu(btn, menu) {
+    if (!btn || !menu) return;
+    const open = menu.classList.contains('hidden');
+    closeThemeMenus(open ? menu : null);
+    menu.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(open));
   }
   
   function handleSystemThemeChange() {
@@ -69,7 +84,7 @@ export function createUiController({
   
   function toast(msg) {
     const el = document.createElement('div');
-    el.className = 'toast';
+    el.className = 'toast lg-panel';
     el.textContent = msg;
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 3000);
@@ -113,7 +128,7 @@ export function createUiController({
       }).join('');
   
       backdrop.innerHTML = `
-        <div class="app-dialog" role="dialog" aria-modal="true" aria-label="${escapeAttr(title)}">
+        <div class="app-dialog lg-panel" role="dialog" aria-modal="true" aria-label="${escapeAttr(title)}">
           <div class="app-dialog-head">
             <strong>${escapeHtml(title)}</strong>
             ${message ? `<span>${escapeHtml(message)}</span>` : ''}
@@ -270,7 +285,7 @@ export function createUiController({
     backdrop.className = 'mobile-message-action-backdrop';
     const sheet = document.createElement('div');
     sheet.id = 'mobileMessageActionSheet';
-    sheet.className = 'mobile-message-action-sheet';
+    sheet.className = 'mobile-message-action-sheet lg-panel';
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
     sheet.setAttribute('aria-label', title);
@@ -299,6 +314,7 @@ export function createUiController({
   }
   
   function showView(viewId) {
+    closeThemeMenus();
     document.querySelectorAll('.view').forEach(v => {
       v.classList.remove('active');
       v.classList.add('hidden');
@@ -484,5 +500,5 @@ export function createUiController({
     if (wasOpen) restoreFocus(dom.settingsModal._returnFocus);
   }
 
-  return { applyThemePreference, appConfirm, appPrompt, bindSidebarSwipeToClose, closeAppDialog, closeMessageActionMenus, closeMobileMessageActionSheet, closeMobileMoreMenu, closeSettings, closeSidebarOnMobile, focusFirstInteractive, isMobileLayout, openAppDialog, openMobileMessageActionSheet, openMobileMoreMenu, openSidebarOnMobile, resetViewVisibility, restoreFocus, setElementSuppressed, setMessageActionMenuOpen, setThemePreference, showView, syncMobileComposerFocus, syncMobileWebMode, syncResponsiveSidebarState, syncThemeControls, toast };
+  return { applyThemePreference, appConfirm, appPrompt, bindSidebarSwipeToClose, closeAppDialog, closeMessageActionMenus, closeMobileMessageActionSheet, closeMobileMoreMenu, closeSettings, closeSidebarOnMobile, closeThemeMenus, focusFirstInteractive, isMobileLayout, openAppDialog, openMobileMessageActionSheet, openMobileMoreMenu, openSidebarOnMobile, resetViewVisibility, restoreFocus, setElementSuppressed, setMessageActionMenuOpen, setThemePreference, showView, syncMobileComposerFocus, syncMobileWebMode, syncResponsiveSidebarState, syncThemeControls, toast, toggleThemeMenu };
 }
