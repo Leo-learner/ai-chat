@@ -27,22 +27,23 @@ const MAX_CHATS_PER_USER = readIntegerEnv('MAX_CHATS_PER_USER', 500, { min: 1, m
 const CHAT_DAILY_MESSAGE_LIMIT = readIntegerEnv('CHAT_DAILY_MESSAGE_LIMIT', 200, { min: 0, max: 100000 });
 const CHAT_MAX_CONCURRENT_STREAMS = readIntegerEnv('CHAT_MAX_CONCURRENT_STREAMS', 2, { min: 1, max: 20 });
 const CHAT_QUOTA_UTC_OFFSET_HOURS = readIntegerEnv('CHAT_QUOTA_UTC_OFFSET_HOURS', 8, { min: -12, max: 14 });
-// "open": anyone signed in with the shared Clerk account gets a new account on
+// "open": anyone signed in with the shared unified account gets a new account on
 // first visit. "closed" (the default) only lets people claim existing accounts.
 // The old "invite" mode no longer has codes to check and behaves like "closed".
 const REGISTRATION_MODE = readChoiceEnv('REGISTRATION_MODE', 'closed', ['open', 'invite', 'closed']);
 const REGISTRATION = { mode: REGISTRATION_MODE === 'invite' ? 'closed' : REGISTRATION_MODE };
-// Shared dkz12345 Clerk login: public values only (publishable key + JWT public key).
-const CLERK = {
-  publishableKey: process.env.CLERK_PUBLISHABLE_KEY || '',
-  jwtKey: process.env.CLERK_JWT_KEY_FILE
-    ? fs.readFileSync(process.env.CLERK_JWT_KEY_FILE, 'utf8')
-    : String(process.env.CLERK_JWT_KEY || '').replace(/\\n/g, '\n'),
-  authorizedParties: String(process.env.CLERK_AUTHORIZED_PARTIES || 'https://aichat.dkz12345.com')
+// Shared dkz12345 unified SSO login (dkz-auth): public key only.
+const AUTH_ISSUER = (process.env.DKZ_AUTH_ISSUER || 'https://accounts.dkz12345.com').replace(/\/+$/, '');
+const AUTH_CONFIG = {
+  issuer: AUTH_ISSUER,
+  jwtKey: process.env.DKZ_AUTH_JWT_KEY_FILE
+    ? fs.readFileSync(process.env.DKZ_AUTH_JWT_KEY_FILE, 'utf8')
+    : String(process.env.DKZ_AUTH_JWT_KEY || '').replace(/\\n/g, '\n'),
+  authorizedParties: String(process.env.DKZ_AUTH_AUTHORIZED_PARTIES || 'https://aichat.dkz12345.com')
     .split(',')
     .map(origin => origin.trim())
     .filter(Boolean),
-  ownerClerkUserId: process.env.OWNER_CLERK_USER_ID || null,
+  ownerId: process.env.OWNER_USER_ID || null,
 };
 const MODEL_TIMEOUTS = {
   firstByteMs: readIntegerEnv('MODEL_FIRST_BYTE_TIMEOUT_MS', 30000, { min: 100, max: 300000 }),
@@ -53,16 +54,16 @@ const { db, DB_PATH, userQueries, chatQueries, messageQueries, usageQueries, del
 
 // ── Middleware ──────────────────────────────────────────
 function assertRuntimeConfig() {
-  if (!CLERK.publishableKey || !CLERK.jwtKey) {
-    const message = 'CLERK_PUBLISHABLE_KEY and CLERK_JWT_KEY_FILE (or CLERK_JWT_KEY) are required for sign-in.';
+  if (!AUTH_CONFIG.jwtKey) {
+    const message = 'DKZ_AUTH_JWT_KEY_FILE (or DKZ_AUTH_JWT_KEY) is required for sign-in.';
     if (IS_PRODUCTION) throw new Error(message);
-    rootLogger.warn(`${message} Nobody can sign in until they are set.`);
+    rootLogger.warn(`${message} Nobody can sign in until it is set.`);
   }
   if (REGISTRATION_MODE === 'invite') {
     rootLogger.warn('REGISTRATION_MODE=invite is retired; it now behaves like closed (claim old accounts only).');
   }
 }
-if (CLERK.publishableKey && CLERK.jwtKey) configureAuth(CLERK);
+if (AUTH_CONFIG.jwtKey) configureAuth(AUTH_CONFIG);
 
 function allowedOrigins() {
   const configured = String(process.env.ALLOWED_ORIGINS || '')
@@ -103,15 +104,13 @@ app.use((req, res, next) => {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    // clerk-js (no Clerk UI is mounted here) loads from and talks to our Clerk Frontend API,
-    // and loads Clerk Protect (session risk signals) from *.protect.clerk.com, as Clerk's CSP guide lists.
-    "script-src 'self' https://clerk.dkz12345.com https://*.protect.clerk.com",
+    // Self-hosted unified SSO portal (accounts.dkz12345.com): no external scripts needed.
+    "script-src 'self'",
     "style-src 'self'",
     "img-src 'self' data: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https://clerk.dkz12345.com https://*.protect.clerk.com:*",
-    "frame-src 'self' https://*.protect.clerk.com",
-    "worker-src 'self' blob:",
+    `connect-src 'self' ${AUTH_ISSUER}`,
+    "frame-src 'self'",
   ].join('; '));
   // req.secure reflects X-Forwarded-Proto from the trusted loopback proxy.
   if (req.secure) {

@@ -68,20 +68,21 @@ test('frontend controllers send, stop, and regenerate through the real app entry
   window.matchMedia = query => ({ matches: phoneLayout && query === '(max-width: 720px)', addEventListener() {}, removeEventListener() {} });
   window.CSS = CSS;
   Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true });
-  // A stand-in for clerk-js: signing in or out swaps the session and tells the
-  // listeners, like the real one does when another tab or site changes it.
-  const clerkListeners = new Set();
+  // A stand-in for dkz-boot: signing in or out swaps the session and notifies listeners.
+  const authListeners = new Set();
+  let currentToken = 'tester-token';
   const signInAs = (token, id) => {
-    window.Clerk.user = token ? { id } : null;
-    window.Clerk.session = token ? { getToken: async () => token } : null;
-    for (const listener of clerkListeners) listener({ user: window.Clerk.user });
+    currentToken = token;
+    window.__DKZ_AUTH_CLIENT__.user = token ? { id } : null;
+    window.__DKZ_AUTH_CLIENT__.signedIn = Boolean(token);
+    for (const listener of authListeners) listener({ user: window.__DKZ_AUTH_CLIENT__.user });
   };
-  window.Clerk = {
-    user: { id: 'clerk_u1' },
-    session: { getToken: async () => 'tester-token' },
-    async load() {},
-    addListener(listener) { clerkListeners.add(listener); return () => clerkListeners.delete(listener); },
-    async redirectToSignIn() {},
+  window.__DKZ_AUTH_CLIENT__ = {
+    signedIn: true,
+    user: { id: 'usr_1' },
+    async getToken() { return currentToken; },
+    addListener(listener) { authListeners.add(listener); return () => authListeners.delete(listener); },
+    signIn() {},
     async signOut() { signInAs(null); },
   };
   let secondName = 'second';

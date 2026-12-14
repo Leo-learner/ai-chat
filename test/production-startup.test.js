@@ -43,14 +43,15 @@ test('dist validation rejects a modified required asset', () => {
   }
 });
 
-test('production refuses raw frontend mode and invalid numeric limits', () => {
+test('production refuses raw frontend mode and invalid numeric limits', async () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-chat-prod-invalid-'));
   try {
+    const { createTestSigner } = await import('../lib/dkz-gate/test-signer.js');
+    const signer = createTestSigner();
     const baseEnv = {
       ...process.env,
       NODE_ENV: 'production',
-      CLERK_PUBLISHABLE_KEY: 'pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA',
-      CLERK_JWT_KEY_FILE: path.join(projectRoot, 'deploy', 'clerk-dkz12345.pem'),
+      DKZ_AUTH_JWT_KEY: signer.jwtKey,
       DB_PATH: path.join(tempRoot, 'chat.db'),
     };
     const raw = spawnSync(process.execPath, ['server.js'], {
@@ -85,8 +86,7 @@ test('production serves verified dist assets without exposing source modules', a
       SERVE_DIST: '1',
       PORT: String(port),
       HOST: '127.0.0.1',
-      CLERK_PUBLISHABLE_KEY: 'pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA',
-      CLERK_JWT_KEY_FILE: path.join(projectRoot, 'deploy', 'clerk-dkz12345.pem'),
+      DKZ_AUTH_JWT_KEY: (await import('../lib/dkz-gate/test-signer.js')).createTestSigner().jwtKey,
       DB_PATH: path.join(tempRoot, 'chat.db'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

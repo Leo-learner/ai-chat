@@ -1,15 +1,15 @@
-import { loadClerk, requireSignIn, signOut } from '../vendor/clerk-boot.js';
+import { bootDkzAuth } from '../vendor/dkz-boot.js';
 
-// Sign-in is the shared dkz12345 account (accounts.dkz12345.com, via Clerk).
+// Sign-in is the shared dkz12345 unified account (accounts.dkz12345.com).
 // This page only links that account to a local one: new, or an old one claimed
 // once with its old password.
 export function createAuthController({ state, dom, API, ui, chat }) {
   const { closeAppDialog, closeMobileMessageActionSheet, closeMobileMoreMenu, closeSettings, closeSidebarOnMobile, showView, syncResponsiveSidebarState, toast } = ui;
   const { abortActiveRequest, clearInputDrafts, loadChats, loadModels, renderChatList, restoreInputDraft, showEmptyState } = chat;
-  let clerk = null;
+  let authClient = null;
   let following = false;
 
-  const getToken = () => clerk?.session?.getToken() ?? null;
+  const getToken = () => authClient?.getToken() ?? null;
   const showError = (el, message) => { el.textContent = message; el.classList.remove('hidden'); };
 
   function showSignIn() {
@@ -101,7 +101,8 @@ export function createAuthController({ state, dom, API, ui, chat }) {
   function initAuth() {
     loadRegistrationMode();
     dom.signInBtn.addEventListener('click', () => {
-      requireSignIn(location.href).catch(() => showError(dom.signInError, '登录服务暂时连不上，请稍后重试'));
+      if (authClient?.signIn) authClient.signIn(location.href);
+      else showError(dom.signInError, '登录服务暂时连不上，请稍后重试');
     });
     dom.tabs.forEach(tab => tab.addEventListener('click', () => selectTab(tab.dataset.tab)));
     dom.loginForm.addEventListener('submit', e => {
@@ -114,12 +115,11 @@ export function createAuthController({ state, dom, API, ui, chat }) {
     });
   }
 
-  // Follow sign-in and sign-out that happen in other tabs or on other dkz12345 sites.
   function follow() {
-    if (following || !clerk) return;
+    if (following || !authClient?.addListener) return;
     following = true;
-    let seen = clerk.user?.id ?? null;
-    clerk.addListener(({ user }) => {
+    let seen = authClient.user?.id ?? null;
+    authClient.addListener(({ user }) => {
       const now = user?.id ?? null;
       if (now === seen) return;
       seen = now;
@@ -129,9 +129,10 @@ export function createAuthController({ state, dom, API, ui, chat }) {
   }
 
   async function checkAuth() {
-    clerk = await loadClerk().catch(() => null);
+    authClient = window.__DKZ_AUTH_CLIENT__ || await bootDkzAuth().catch(() => null);
     follow();
-    if (!clerk?.session) return showSignIn();
+    const token = await authClient?.getToken().catch(() => null);
+    if (!token) return showSignIn();
     try {
       const data = await API.get('/auth/me');
       if (!data.user) return showLink(data.account);
@@ -142,12 +143,10 @@ export function createAuthController({ state, dom, API, ui, chat }) {
     }
   }
 
-  // everywhere: sign out of the shared account (every dkz12345 site). Otherwise
-  // only this page's session ends (after deleting the local account).
   function logout({ everywhere = true } = {}) {
     clearInputDrafts();
     endSession();
-    if (everywhere) signOut(location.origin + '/').catch(() => toast('退出失败，请稍后重试'));
+    if (everywhere) Promise.resolve(authClient?.signOut(location.origin + '/')).catch(() => toast('退出失败，请稍后重试'));
     else checkAuth();
   }
 

@@ -32,7 +32,7 @@ function insertLegacyUser(fixture, username, email, password = 'correct-horse') 
 test('open registration creates an account on first sign-in; closed and retired invite mode only allow claims', async () => {
   await withFixture({}, async (fixture, request) => {
     assert.deepEqual((await request('/api/auth/config')).payload, { registration: 'open' });
-    const token = fixture.clerkToken('user_newbie', { name: 'New Bie' });
+    const token = fixture.clerkToken('user_newbie', { username: 'NewBie', name: 'New Bie' });
     assert.deepEqual((await request('/api/auth/me', { token })).payload, { user: null, account: { state: 'link-required', suggestedName: 'NewBie' } });
     assert.equal((await request('/api/chats', { token })).payload.code, 'LINK_REQUIRED');
     const created = await request('/api/auth/link/new', { method: 'POST', token, body: {} });
@@ -92,11 +92,11 @@ test('only fresh Bearer tokens from this instance, minted for this site, are acc
     assert.equal(await me({ token }), 200);
     assert.equal(await me({ token: fixture.clerkToken(sub, { azp: 'https://games.dkz12345.com' }) }), 401);
     assert.equal(await me({ token: fixture.clerkToken(sub, { iat: now - 600, nbf: now - 600, exp: now - 300 }) }), 401);
-    assert.equal(await me({ token: fixture.clerkToken(sub, { iss: 'https://clerk.example.com' }) }), 401);
-    const { createTestSigner } = await import('../lib/clerk-gate/test-signer.js');
+    assert.equal(await me({ token: fixture.clerkToken(sub, { iss: 'https://other.example.com' }) }), 401);
+    const { createTestSigner } = await import('../lib/dkz-gate/test-signer.js');
     assert.equal(await me({ token: createTestSigner().token({ sub, azp: fixture.baseUrl }) }), 401);
-    // The Clerk cookie alone is not enough: the API only takes Bearer tokens (no CSRF surface).
-    assert.equal(await me({ headers: { Cookie: `__session=${token}` } }), 401);
+    // The session cookie alone is not enough: the API only takes Bearer tokens (no CSRF surface).
+    assert.equal(await me({ headers: { Cookie: `__dkz_session=${token}` } }), 401);
     for (const route of ['/api/auth/register', '/api/auth/login', '/api/auth/logout-all']) {
       assert.equal((await request(route, { method: 'POST', token, body: {} })).response.status, 404, route);
     }
@@ -157,8 +157,8 @@ test('repeated claim failures lock the old account for that client only', async 
   });
 });
 
-test('the owner Clerk user is treated as admin', async () => {
-  await withFixture({ env: { OWNER_CLERK_USER_ID: 'user_boss', MAX_CHATS_PER_USER: '1' } }, async (fixture, request) => {
+test('the owner unified user is treated as admin', async () => {
+  await withFixture({ env: { OWNER_USER_ID: 'user_boss', MAX_CHATS_PER_USER: '1' } }, async (fixture, request) => {
     const { token, user } = await fixture.createUser('boss');
     assert.equal((await request('/api/auth/me', { token })).payload.user.role, 'admin');
     assert.equal(user.role, 'user');
@@ -233,9 +233,9 @@ test('security headers: strict style policy everywhere, HSTS only behind HTTPS',
     const plain = await fetch(fixture.baseUrl);
     assert.match(plain.headers.get('content-security-policy'), /style-src 'self'(;|$)/);
     const csp = plain.headers.get('content-security-policy');
-    assert.match(csp, /script-src 'self' https:\/\/clerk\.dkz12345\.com https:\/\/\*\.protect\.clerk\.com(;|$)/);
-    assert.match(csp, /connect-src 'self' https:\/\/clerk\.dkz12345\.com https:\/\/\*\.protect\.clerk\.com:\*(;|$)/);
-    assert.match(csp, /frame-src 'self' https:\/\/\*\.protect\.clerk\.com(;|$)/);
+    assert.match(csp, /script-src 'self'(;|$)/);
+    assert.match(csp, /connect-src 'self' https:\/\/accounts\.dkz12345\.com(;|$)/);
+    assert.match(csp, /frame-src 'self'(;|$)/);
     assert.equal(plain.headers.get('strict-transport-security'), null);
     const proxied = await fetch(fixture.baseUrl, { headers: { 'X-Forwarded-Proto': 'https' } });
     assert.equal(proxied.headers.get('strict-transport-security'), 'max-age=31536000');

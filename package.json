@@ -20,7 +20,6 @@
     "smoke:security-latency": "bash scripts/run-node-abi127.sh scripts/smoke-security-latency.js"
   },
   "dependencies": {
-    "@clerk/backend": "3.22.0",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^11.6.0",
     "cors": "^2.8.5",
