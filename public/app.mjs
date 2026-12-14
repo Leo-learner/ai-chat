@@ -58,6 +58,7 @@ const {
   closeMobileMessageActionSheet,
   closeMobileMoreMenu,
   closeSidebarOnMobile,
+  closeThemeMenus,
   openMobileMessageActionSheet,
   openMobileMoreMenu,
   openSidebarOnMobile,
@@ -68,6 +69,7 @@ const {
   syncMobileComposerFocus,
   syncMobileWebMode,
   syncResponsiveSidebarState,
+  toggleThemeMenu,
 } = ui;
 
 
@@ -143,6 +145,14 @@ function initEvents() {
     const choice = event.target.closest('button[data-theme-choice]')?.dataset.themeChoice;
     if (choice) setThemePreference(choice);
   });
+
+  for (const [btn, menu] of [[dom.themeToggleBtn, dom.themeMenu], [dom.authThemeToggleBtn, dom.authThemeMenu]]) {
+    btn?.addEventListener('click', e => { e.stopPropagation(); toggleThemeMenu(btn, menu); });
+    menu?.addEventListener('click', e => {
+      const choice = e.target.closest('button[data-theme-choice]')?.dataset.themeChoice;
+      if (choice) { setThemePreference(choice); closeThemeMenus(); }
+    });
+  }
 
   dom.chatSearchInput?.addEventListener('input', () => {
     state.chatSearchQuery = dom.chatSearchInput.value || '';
@@ -258,6 +268,7 @@ function initEvents() {
   dom.messagesContainer.addEventListener('scroll', trackMessagesScroll, { passive: true });
   document.addEventListener('click', event => {
     if (!event.target.closest('.message-action-menu')) closeMessageActionMenus();
+    if (!event.target.closest('.theme-switcher')) closeThemeMenus();
   });
   dom.scrollToBottomBtn?.addEventListener('click', () => scrollToBottom());
 
@@ -286,6 +297,7 @@ function initEvents() {
     }
     if (event.key === 'Escape') {
       closeMessageActionMenus();
+      closeThemeMenus();
       closeMobileMessageActionSheet({ returnFocus: false });
       closeMobileMoreMenu();
       closeSidebarOnMobile();

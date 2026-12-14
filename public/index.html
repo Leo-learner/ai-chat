@@ -3,51 +3,91 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="light dark">
+  <meta id="theme-color-meta" name="theme-color" content="#F6F8FC">
   <title>AI Dialogue</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico" media="(prefers-color-scheme: light)">
   <link rel="icon" type="image/x-icon" href="favicon-dark.ico" media="(prefers-color-scheme: dark)">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon-dark.png" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="style.css?v=20260829">
+  <link rel="stylesheet" href="style.css?v=20261214">
   <script src="vendor/marked.min.js"></script>
   <link rel="stylesheet" href="vendor/github-dark.min.css">
 </head>
 <body class="selected-ui server-chat-only">
+  <!-- Sculpted Corner Aurora Backdrop -->
+  <div class="aurora-stage" aria-hidden="true">
+    <div class="aurora-blob blob-1"></div>
+    <div class="aurora-blob blob-2"></div>
+    <div class="aurora-blob blob-3"></div>
+    <div class="aurora-blob blob-4"></div>
+  </div>
+
   <!-- ========== Auth View ========== -->
   <div id="authView" class="view auth-view hidden">
+    <div class="auth-topbar">
+      <div class="theme-switcher">
+        <button id="authThemeToggleBtn" class="icon-btn glass-chip-btn theme-toggle-btn" type="button" title="外观模式" aria-label="外观模式" aria-haspopup="menu" aria-expanded="false" aria-controls="authThemeMenu">
+          <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.2"/>
+            <path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z"/>
+          </svg>
+          <svg class="icon-system" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="14" height="9.5" rx="2"/>
+            <path d="M7.5 16.5h5M10 13.5v3"/>
+          </svg>
+        </button>
+        <div id="authThemeMenu" class="popover-menu lg-panel hidden" role="menu" aria-label="外观模式">
+          <button class="menu-item" type="button" data-theme-choice="light" role="menuitem">亮色（默认）</button>
+          <button class="menu-item" type="button" data-theme-choice="dark" role="menuitem">深色</button>
+          <button class="menu-item" type="button" data-theme-choice="system" role="menuitem">跟随系统</button>
+        </div>
+      </div>
+    </div>
+
     <section class="auth-scene">
       <div class="auth-hero">
-        <div class="brand-mark">
-          <span class="brand-dot"></span>
-          <span class="brand-dot brand-dot-secondary"></span>
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 18.8V9.2A3.2 3.2 0 0 1 9.7 6h8.6a3.2 3.2 0 0 1 3.2 3.2v6.6a3.2 3.2 0 0 1-3.2 3.2H11l-4.5 3v-3.2Z"/>
+            <path d="M11 12.2h6"/>
+            <path d="M11 15.4h3.6"/>
+          </svg>
         </div>
         <h1>AI Dialogue</h1>
-        <p>轻巧、连续、适合手机使用的私人 AI 工作台。</p>
-
+        <p>轻巧、连续、适合多端使用的私人 AI 对话工作台。</p>
       </div>
 
       <div class="auth-panel">
-        <div class="auth-card">
+        <div class="auth-card lg-panel">
           <div class="auth-header">
             <h2>欢迎回来</h2>
             <p>用 dkz12345 统一账号登录，继续你的对话。</p>
           </div>
 
           <div id="signInPanel" class="auth-form auth-signin">
-            <button id="signInBtn" type="button" class="btn btn-primary btn-full">用 dkz12345 账号登录</button>
+            <button id="signInBtn" type="button" class="btn btn-primary btn-hero btn-full">
+              <span>用 dkz12345 账号登录</span>
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9h10"/>
+                <path d="m9.5 4.5 4.5 4.5-4.5 4.5"/>
+              </svg>
+            </button>
             <p id="signInError" class="error-msg hidden"></p>
           </div>
 
           <div id="linkPanel" class="hidden">
             <div class="auth-tabs">
-              <button class="auth-tab active" data-tab="register">新用户</button>
-              <button class="auth-tab" data-tab="login">认领旧账号</button>
+              <button class="auth-tab active" data-tab="register" type="button">新用户</button>
+              <button class="auth-tab" data-tab="login" type="button">认领旧账号</button>
             </div>
 
             <form id="registerForm" class="auth-form">
               <div class="input-group">
-                <label>用户名</label>
+                <label for="regUser">用户名</label>
                 <input type="text" id="regUser" placeholder="留空则自动生成" autocomplete="username" minlength="2" maxlength="30">
               </div>
               <button type="submit" class="btn btn-primary btn-full">创建账号</button>
@@ -56,11 +96,11 @@
 
             <form id="loginForm" class="auth-form hidden">
               <div class="input-group">
-                <label>旧用户名或邮箱</label>
+                <label for="loginUser">旧用户名或邮箱</label>
                 <input type="text" id="loginUser" placeholder="以前在本站注册的账号" autocomplete="username">
               </div>
               <div class="input-group">
-                <label>旧密码</label>
+                <label for="loginPass">旧密码</label>
                 <input type="password" id="loginPass" placeholder="只需验证这一次" autocomplete="current-password">
               </div>
               <button type="submit" class="btn btn-primary btn-full">认领并继续</button>
@@ -85,7 +125,8 @@
         </div>
         <button id="settingsBtn" class="rail-button rail-settings" type="button" title="设置" aria-label="设置"><span class="ui-icon icon-settings" aria-hidden="true"></span></button>
       </nav>
-      <aside id="sidebar" class="sidebar-panel" role="dialog" aria-modal="true" aria-label="历史会话">
+
+      <aside id="sidebar" class="sidebar-panel lg-panel" role="dialog" aria-modal="true" aria-label="历史会话">
         <div class="sidebar-top">
           <div class="sidebar-title-row">
             <div>
@@ -93,11 +134,11 @@
             </div>
             <div class="sidebar-actions">
               <button id="closeHistoryBtn" class="icon-btn" type="button" title="关闭历史会话" aria-label="关闭历史会话"><span class="ui-icon icon-close" aria-hidden="true"></span></button>
-              <button id="logoutBtn" class="icon-btn hidden" title="退出登录" tabindex="-1" hidden>↗</button>
+              <button id="logoutBtn" class="icon-btn hidden" type="button" title="退出登录" tabindex="-1" hidden>↗</button>
             </div>
           </div>
-          <button id="newChatBtn" class="btn btn-primary btn-full new-chat-btn" title="新建对话">
-            <span class="icon">＋</span>
+          <button id="newChatBtn" class="btn btn-primary btn-full new-chat-btn" type="button" title="新建对话">
+            <span class="ui-icon icon-plus" aria-hidden="true"></span>
             <span>新对话</span>
           </button>
         </div>
@@ -152,6 +193,26 @@
               <select id="modelSelect" class="model-select" hidden aria-hidden="true" tabindex="-1">
                 <option value="">default</option>
               </select>
+              <div class="theme-switcher">
+                <button id="themeToggleBtn" class="icon-btn theme-toggle-btn" type="button" title="外观模式" aria-label="外观模式" aria-haspopup="menu" aria-expanded="false" aria-controls="themeMenu">
+                  <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <circle cx="10" cy="10" r="3.2"/>
+                    <path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/>
+                  </svg>
+                  <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z"/>
+                  </svg>
+                  <svg class="icon-system" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="14" height="9.5" rx="2"/>
+                    <path d="M7.5 16.5h5M10 13.5v3"/>
+                  </svg>
+                </button>
+                <div id="themeMenu" class="popover-menu lg-panel hidden" role="menu" aria-label="外观模式">
+                  <button class="menu-item" type="button" data-theme-choice="light" role="menuitem">亮色（默认）</button>
+                  <button class="menu-item" type="button" data-theme-choice="dark" role="menuitem">深色</button>
+                  <button class="menu-item" type="button" data-theme-choice="system" role="menuitem">跟随系统</button>
+                </div>
+              </div>
               <button id="mobileNewChatBtn" class="icon-btn mobile-only" type="button" title="新建对话" aria-label="新建对话"><span class="ui-icon icon-plus" aria-hidden="true"></span></button>
               <button id="mobileMoreBtn" class="icon-btn mobile-only mobile-more-btn" type="button" title="菜单" aria-label="打开菜单" aria-controls="mobileMoreMenu" aria-expanded="false">⋯</button>
             </div>
@@ -160,19 +221,38 @@
           <section class="content-stage">
             <div id="tabChat" class="tab-chat">
               <div id="emptyState" class="empty-state">
+                <div class="empty-emblem" aria-hidden="true">
+                  <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6.5 18.8V9.2A3.2 3.2 0 0 1 9.7 6h8.6a3.2 3.2 0 0 1 3.2 3.2v6.6a3.2 3.2 0 0 1-3.2 3.2H11l-4.5 3v-3.2Z"/>
+                    <path d="M11 12.2h6"/>
+                    <path d="M11 15.4h3.6"/>
+                  </svg>
+                </div>
                 <h2>今天想聊点什么？</h2>
                 <p class="empty-memory-hint">直接在下方输入，开始对话。</p>
+                <span class="empty-shortcut-pill">Enter 发送 · Shift+Enter 换行</span>
               </div>
               <div id="messagesContainer" class="messages-container hidden" role="region" aria-label="对话记录" tabindex="0"></div>
             </div>
           </section>
 
-          <button id="scrollToBottomBtn" class="scroll-bottom-btn hidden" type="button" title="回到最新" aria-label="回到最新">↓</button>
+          <button id="scrollToBottomBtn" class="scroll-bottom-btn lg-panel hidden" type="button" title="回到最新" aria-label="回到最新">
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 4v10"/>
+              <path d="m4.8 9.8 4.2 4.2 4.2-4.2"/>
+            </svg>
+          </button>
 
           <footer id="inputArea" class="input-area">
-            <div class="composer-shell">
+            <div class="composer-shell lg-panel">
               <button id="webSearchToggle" class="web-search-toggle hidden" type="button" aria-pressed="false" title="联网搜索未配置" disabled hidden>
-                <span class="web-search-icon">⌕</span>
+                <span class="web-search-icon" aria-hidden="true">
+                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="9" cy="9" r="6.5"/>
+                    <path d="M2.8 9h12.4"/>
+                    <path d="M9 2.5a9.8 9.8 0 0 1 2.7 6.5A9.8 9.8 0 0 1 9 15.5a9.8 9.8 0 0 1-2.7-6.5A9.8 9.8 0 0 1 9 2.5Z"/>
+                  </svg>
+                </span>
                 <span class="web-search-label">联网</span>
               </button>
               <textarea
@@ -194,14 +274,15 @@
         </div>
       </main>
     </div>
+
     <div id="mobileMoreBackdrop" class="mobile-more-backdrop mobile-only hidden"></div>
-    <div id="mobileMoreMenu" class="mobile-more-menu mobile-only hidden" role="dialog" aria-modal="true" aria-label="更多操作">
+    <div id="mobileMoreMenu" class="mobile-more-menu lg-panel mobile-only hidden" role="dialog" aria-modal="true" aria-label="更多操作">
       <div class="mobile-more-head">
         <div>
           <div class="mobile-more-kicker">Menu</div>
           <div class="mobile-more-title">更多</div>
         </div>
-        <button id="closeMobileMoreBtn" class="icon-btn" type="button" title="关闭">✕</button>
+        <button id="closeMobileMoreBtn" class="icon-btn" type="button" title="关闭" aria-label="关闭"><span class="ui-icon icon-close" aria-hidden="true"></span></button>
       </div>
       <div class="mobile-more-group mobile-more-session-group">
         <div class="mobile-more-group-label">会话</div>
@@ -214,12 +295,12 @@
       <div class="mobile-more-group mobile-more-theme-group">
         <div class="mobile-more-group-label">
           <span>外观</span>
-          <span id="themeCurrentLabel" class="mobile-more-group-value">跟随系统</span>
+          <span id="themeCurrentLabel" class="mobile-more-group-value">亮色（默认）</span>
         </div>
         <div class="mobile-more-section mobile-more-theme-actions" role="group" aria-label="外观">
-          <button class="mobile-more-item theme-choice" type="button" data-theme-choice="system" aria-pressed="false">跟随</button>
-          <button class="mobile-more-item theme-choice" type="button" data-theme-choice="light" aria-pressed="false">浅色</button>
+          <button class="mobile-more-item theme-choice" type="button" data-theme-choice="light" aria-pressed="false">亮色</button>
           <button class="mobile-more-item theme-choice" type="button" data-theme-choice="dark" aria-pressed="false">深色</button>
+          <button class="mobile-more-item theme-choice" type="button" data-theme-choice="system" aria-pressed="false">跟随系统</button>
         </div>
       </div>
     </div>
@@ -227,21 +308,21 @@
 
   <!-- ========== Settings ========== -->
   <div id="settingsBackdrop" class="settings-backdrop hidden"></div>
-  <div id="settingsModal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-label="设置">
+  <div id="settingsModal" class="settings-modal lg-panel hidden" role="dialog" aria-modal="true" aria-label="设置">
     <div class="settings-head">
       <div>
         <div class="settings-kicker">Settings</div>
         <div class="settings-title">设置</div>
       </div>
-      <button id="closeSettingsBtn" class="icon-btn" type="button" title="关闭" aria-label="关闭">✕</button>
+      <button id="closeSettingsBtn" class="icon-btn" type="button" title="关闭" aria-label="关闭"><span class="ui-icon icon-close" aria-hidden="true"></span></button>
     </div>
     <div class="settings-body">
       <section class="settings-section">
         <div class="settings-section-title">外观</div>
         <div class="settings-theme" role="group" aria-label="外观">
-          <button class="settings-theme-btn theme-choice" type="button" data-theme-choice="system" aria-pressed="false">跟随系统</button>
-          <button class="settings-theme-btn theme-choice" type="button" data-theme-choice="light" aria-pressed="false">浅色</button>
+          <button class="settings-theme-btn theme-choice" type="button" data-theme-choice="light" aria-pressed="false">亮色（默认）</button>
           <button class="settings-theme-btn theme-choice" type="button" data-theme-choice="dark" aria-pressed="false">深色</button>
+          <button class="settings-theme-btn theme-choice" type="button" data-theme-choice="system" aria-pressed="false">跟随系统</button>
         </div>
       </section>
 
@@ -258,14 +339,16 @@
         </div>
       </form>
 
-      <section class="settings-section">
+      <section class="settings-section settings-section-footer">
         <p class="settings-subtle">Enter 发送 · Shift+Enter 换行<br>AI 可能出错，重要信息请核对。</p>
-        <button id="settingsLogoutBtn" class="btn btn-ghost btn-full" type="button">退出登录</button>
-        <a class="btn btn-ghost btn-full" href="https://accounts.dkz12345.com/user" target="_blank" rel="noopener">管理统一账号（密码、两步验证、登录设备）</a>
-        <button id="settingsDeleteAccountBtn" class="btn btn-danger btn-full" type="button">注销账号</button>
+        <div class="settings-stack">
+          <button id="settingsLogoutBtn" class="btn btn-secondary btn-full" type="button">退出登录</button>
+          <a class="btn btn-ghost btn-full" href="https://accounts.dkz12345.com/user" target="_blank" rel="noopener">管理统一账号（密码、两步验证、登录设备）</a>
+          <button id="settingsDeleteAccountBtn" class="btn btn-danger btn-full" type="button">注销账号</button>
+        </div>
       </section>
     </div>
   </div>
-  <script type="module" src="app.mjs?v=20260830"></script>
+  <script type="module" src="app.mjs?v=20261214"></script>
 </body>
 </html>
